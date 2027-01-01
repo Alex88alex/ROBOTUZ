@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const esbuild = require('esbuild');
 
 const projectRoot = path.resolve(__dirname, '..');
 const sourceDir = path.join(projectRoot, 'src', 'ui');
@@ -79,24 +80,39 @@ function createIcon(size, maskable = false) {
   ]);
 }
 
-function copyDirectory(source, destination) {
-  fs.mkdirSync(destination, { recursive: true });
-  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
-    const sourcePath = path.join(source, entry.name);
-    const destinationPath = path.join(destination, entry.name);
-    if (entry.isDirectory()) {
-      copyDirectory(sourcePath, destinationPath);
-    } else {
-      fs.copyFileSync(sourcePath, destinationPath);
-    }
-  }
-}
-
 if (!fs.existsSync(path.join(sourceDir, 'index.html'))) {
   throw new Error(`Не найдена UI-директория: ${sourceDir}`);
 }
 
-copyDirectory(sourceDir, outputDir);
+fs.mkdirSync(outputDir, { recursive: true });
+for (const filename of ['index.html', 'manifest.webmanifest', 'service-worker.js']) {
+  fs.copyFileSync(path.join(sourceDir, filename), path.join(outputDir, filename));
+}
+
+esbuild.buildSync({
+  entryPoints: [path.join(sourceDir, 'app.js')],
+  outfile: path.join(outputDir, 'app.js'),
+  bundle: true,
+  minify: true,
+  platform: 'browser',
+  format: 'iife',
+  target: ['es2020'],
+  legalComments: 'none'
+});
+
+esbuild.buildSync({
+  entryPoints: [path.join(sourceDir, 'style.css')],
+  outfile: path.join(outputDir, 'style.css'),
+  bundle: true,
+  minify: true,
+  legalComments: 'none'
+});
+
+for (const filename of ['api.js', 'commands.js', 'storage.js', 'vision.js', 'voice.js']) {
+  const staleFile = path.join(outputDir, filename);
+  if (fs.existsSync(staleFile)) fs.unlinkSync(staleFile);
+}
+
 const iconsDir = path.join(outputDir, 'icons');
 fs.mkdirSync(iconsDir, { recursive: true });
 fs.writeFileSync(path.join(iconsDir, 'icon-192.png'), createIcon(192));

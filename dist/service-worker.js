@@ -1,21 +1,17 @@
 'use strict';
 
 const CACHE_NAME = 'smart-robot-shell-v1';
+const APP_ROOT = new URL('./', self.registration.scope).href;
 const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/style.css',
-  '/app.js',
-  '/api.js',
-  '/voice.js',
-  '/vision.js',
-  '/commands.js',
-  '/storage.js',
-  '/manifest.webmanifest',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-512-maskable.png'
-];
+  '',
+  'index.html',
+  'style.css',
+  'app.js',
+  'manifest.webmanifest',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-512-maskable.png'
+].map((path) => new URL(path, APP_ROOT).href);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -47,11 +43,11 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(APP_ROOT, copy));
           }
           return response;
         })
-        .catch(async () => (await caches.match('/')) || caches.match('/index.html'))
+        .catch(async () => (await caches.match(APP_ROOT)) || caches.match(new URL('index.html', APP_ROOT).href))
     );
     return;
   }

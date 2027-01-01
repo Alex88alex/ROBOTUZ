@@ -87,7 +87,7 @@ src/
   backend/
     server.js        статический Node.js-сервер
 scripts/
-  build-pwa.js       сборка статического PWA-бандла
+  build-pwa.js       сборка PWA и объединение UI-модулей
   start.js           сборка и запуск PWA-сервера
   serve-pwa.js       локальный просмотр dist/
 
@@ -113,6 +113,8 @@ npm start
 ```powershell
 npm run build:android
 ```
+
+В `dist/` будут один HTML (`index.html`), один объединённый и минифицированный JS (`app.js`) и один CSS (`style.css`), а также обязательные для PWA manifest, Service Worker и иконки. Модули приложения объединяются в `app.js`; `service-worker.js` остаётся отдельным техническим файлом, так как браузер регистрирует Service Worker отдельно.
 
 Готовое содержимое для загрузки в Simple HTTP Server (SHTTPS) появится в `dist/`. Укажите `dist/` как корневую папку веб-сервера; стартовый документ — `index.html`. Для локальной проверки бандла:
 

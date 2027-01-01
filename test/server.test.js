@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const { createServer } = require('../src/backend/server.js');
@@ -44,10 +45,25 @@ async function run() {
     assert.strictEqual(root.statusCode, 200);
     assert.match(root.headers['content-type'], /^text\/html/);
     assert.match(root.body, /Smart Robot Vision/);
+    assert.match(root.body, /href="\.\/style\.css"/);
+    assert.match(root.body, /src="\.\/app\.js"/);
 
     const module = await request(server, { path: '/app.js' });
     assert.strictEqual(module.statusCode, 200);
     assert.match(module.headers['content-type'], /^text\/javascript/);
+    assert.match(module.body, /robot_sys_settings_v1/);
+    assert.doesNotMatch(module.body, /^\s*import\s/m);
+    assert.strictEqual((await request(server, { path: '/api.js' })).statusCode, 404);
+    assert.strictEqual((await request(server, { path: '/voice.js' })).statusCode, 404);
+
+    const stylesheet = await request(server, { path: '/style.css' });
+    assert.strictEqual(stylesheet.statusCode, 200);
+    assert.match(stylesheet.headers['content-type'], /^text\/css/);
+
+    const jsFiles = fs.readdirSync(distDir).filter((filename) => filename.endsWith('.js')).sort();
+    assert.deepStrictEqual(jsFiles, ['app.js', 'service-worker.js']);
+    const cssFiles = fs.readdirSync(distDir).filter((filename) => filename.endsWith('.css'));
+    assert.deepStrictEqual(cssFiles, ['style.css']);
 
     const manifest = await request(server, { path: '/manifest.webmanifest' });
     assert.strictEqual(manifest.statusCode, 200);
