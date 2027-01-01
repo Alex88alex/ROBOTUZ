@@ -11,6 +11,8 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT должен быть целым числом от 1 до 65535');
 }
 
+
+
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
