@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#111111">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Smart Robot Vision + WebUSB + RU/PL Voice</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<script>
+  window.addEventListener('error', function(e) {
+    var box = document.getElementById('errLog');
+    var msg = 'ОШИБКА: ' + e.message + ' (' + (e.filename || '').split('/').pop() + ':' + e.lineno + ')';
+    if (box) box.textContent = msg;
+    else alert(msg);
+  });
+</script>
+
+  <div class="panel">
+    <button id="btnConnect">1. USB</button>
+    <button id="btnConnectBle" style="background: #6f42c1;">1. BLE (ESP32)</button>
+    <button id="btnStart">2. Старт (Камера + Звук)</button>
+  </div>
+
+  <div class="status-box">
+    <div class="status-row">
+      <span>Связь: <strong id="usbStatus" style="color: #f55;">Не подключено</strong></span>
+
+      <span>Микрофон: <strong id="micStatus" style="color: #888;">Выкл</strong></span>
+      <span class="voice-meter">
+        <span id="voiceBar"></span>
+      </span>
+    </div>
+    <div class="status-row">
+      <span>FPS камеры: <strong id="fpsStatus">0</strong></span>
+      <span>Ширина лица: <strong id="widthStatus">0.00</strong></span>
+      <span>Команда: <strong id="cmdStatus">ОЖИДАНИЕ (S)</strong></span>
+    </div>
+    
+    <div class="slider-row">
+      <span>Усиление шёпота:</span>
+      <input type="range" id="whisperGain" min="10" max="80" value="28">
+      <span id="whisperGainVal">28x</span>
+    </div>
+    <div class="slider-row">
+      <span>Порог шума:</span>
+      <input type="range" id="noiseThresh" min="8" max="40" value="16">
+      <span id="noiseThreshVal">16</span>
+    </div>
+
+    <div class="counters-box">
+      <div>🧠 ИИ (день): <span id="reqChatDisp" class="cnt-blue">0 / 1500</span></div>
+      <div>🎙️ Аудио/TTS (день): <span id="reqAudioDisp" class="cnt-purple">0 / 100</span></div>
+      <div>🌐 Поиск (месяц): <span id="reqSearchDisp" class="cnt-orange">0 / 1000</span></div>
+    </div>
+    <div id="errLog"></div>
+  </div>
+
+  <div class="video-container">
+    <video id="videoInput" playsinline autoplay muted></video>
+    <canvas id="outputCanvas" width="640" height="480"></canvas>
+
+    <div id="videoOverlayHud">
+      <div id="hudLangBadge">🇷🇺 RU</div>
+      <div id="hudStateBadge">Ожидание...</div>
+    </div>
+    <button id="btnYouTubeFs" title="На весь экран (Лицо робота)">⛶</button>
+  </div>
+
+  <div id="robotFaceScreen">
+    <div id="faceHudLang">🇷🇺 RU</div>
+    <button id="btnCloseRobotFace" title="Закрыть">✕</button>
+    <canvas id="robotFaceCanvas"></canvas>
+  </div>
+
+  <div class="ai-box">
+    <div class="ai-header">
+      <span>🧠 Голосовой ИИ (RU / PL)</span>
+      <div class="ai-header-controls">
+        <span id="aiState">Ожидание запуска...</span>
+        <button id="btnClearChat" class="btn-small btn-gray" title="Очистить историю">🗑️</button>
+        <button id="btnExpandChat" class="btn-small btn-gray" title="На весь экран">⛶</button>
+      </div>
+    </div>
+
+     <div class="ai-row">
+      <input type="text" id="robotNameInput" placeholder="Имя робота (по умолчанию: Робот)">
+      <button id="btnSaveName" class="btn-small btn-green">OK</button>
+      <input type="password" id="blePinInput" placeholder="PIN для BLE (напр. 7391)" style="max-width: 170px;">
+      <button id="btnSaveBlePin" class="btn-small btn-green">OK</button>
+    </div>
+
+
+    <div class="ai-row">
+      <label class="checkbox-label" title="Включить или выключить ИИ">
+        <input type="checkbox" id="chkAiEnabled" checked>
+        <span>ИИ</span>
+      </label>
+      <input type="password" id="apiKeyInput" placeholder="Gemini API Key (AIza...)">
+      <button id="btnSaveKey" class="btn-small btn-green">OK</button>
+
+      <label class="checkbox-label" title="Включить или выключить поиск в интернете">
+        <input type="checkbox" id="chkSearchEnabled" checked>
+        <span>Поиск</span>
+      </label>
+      <input type="password" id="tavilyKeyInput" placeholder="Tavily Key (tvly-...)">
+      <button id="btnSaveTavily" class="btn-small btn-green">OK</button>
+    </div>
+
+    <div class="ai-row controls-wrap">
+      <button id="btnTalk" class="btn-purple">🎤 Сказать вручную</button>
+      <button id="btnWhisperToggle" class="btn-small btn-gray">🤫 Фон. шёпот: ВЫКЛ</button>
+      <button id="btnTestSound" class="btn-small btn-gray">🔊 Тест</button>
+      <label class="checkbox-label">
+        <input type="checkbox" id="chkGeminiTts">
+        <span>Голос ИИ</span>
+      </label>
+    </div>
+
+    <div id="aiChatLog">
+      <div class="msg-sys">Скажите «Робот» для начала диалога или «Робот, ищи» для поиска. Вместо писка робот теперь отвечает вслух.</div>
+    </div>
+
+    <div class="ai-row">
+      <input type="text" id="textMsgInput" placeholder="Напишите по-русски lub po polsku...">
+      <button id="btnSendText" class="btn-small btn-green">➤</button>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/service-worker.js').catch(function(error) {
+          console.error('Не удалось зарегистрировать Service Worker:', error);
+        });
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,411 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 10px;
+  background: #111;
+  color: #eee;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.panel {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+
+button {
+  flex: 1;
+  padding: 11px 10px;
+  font-size: 15px;
+  font-weight: bold;
+  border: none;
+  border-radius: 8px;
+  background: #007bff;
+  color: white;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+button:active {
+  opacity: 0.85;
+}
+
+.status-box {
+  width: 100%;
+  max-width: 640px;
+  background: #1e1e1e;
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  border: 1px solid #2c2c2c;
+}
+
+.status-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.voice-meter {
+  display: inline-block;
+  width: 120px;
+  height: 8px;
+  background: #222;
+  border: 1px solid #444;
+  border-radius: 4px;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+#voiceBar {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #50fa7b, #00e5ff);
+  transition: width 0.1s ease;
+}
+
+#cmdStatus {
+  font-size: 15px;
+  font-weight: bold;
+  color: #0f0;
+}
+
+.counters-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: #aaa;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #2e2e2e;
+}
+
+.cnt-blue { color: #8be9fd; font-weight: bold; }
+.cnt-purple { color: #bd93f9; font-weight: bold; }
+.cnt-orange { color: #ffb86c; font-weight: bold; }
+
+#errLog {
+  color: #ff6b6b;
+  font-size: 13px;
+  margin-top: 4px;
+  word-break: break-word;
+}
+
+/* Компактное окно камеры с акцентом на диалог */
+.video-container {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  max-height: 30vh;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid #2c2c2c;
+}
+
+video {
+  display: none;
+}
+
+canvas#outputCanvas {
+  width: 100%;
+  height: auto;
+  max-height: 30vh;
+  object-fit: contain;
+  display: block;
+  transform: scaleX(-1);
+}
+
+#videoOverlayHud {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#hudLangBadge {
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #50fa7b;
+  font-size: 16px;
+  font-weight: bold;
+  padding: 4px 12px;
+  border-radius: 6px;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+}
+
+#hudLangBadge:active {
+  opacity: 0.75;
+}
+
+#hudStateBadge {
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  max-width: 72%;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#btnYouTubeFs {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 18px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 12;
+}
+
+/* Полноэкранное лицо робота */
+/* Полноэкранное лицо робота */
+#robotFaceScreen {
+  display: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #05070a;
+  z-index: 9999;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  user-select: none;
+  overflow: hidden;
+}
+
+#robotFaceScreen:fullscreen,
+#robotFaceScreen:-webkit-full-screen {
+  width: 100vw !important;
+  height: 100vh !important;
+  background: #05070a;
+}
+
+#robotFaceCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+
+#robotFaceCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#btnCloseRobotFace {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+  color: #aaa;
+  font-size: 20px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10000;
+}
+
+#faceHudLang {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #00e5ff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(0, 229, 255, 0.3);
+  padding: 5px 12px;
+  border-radius: 8px;
+  opacity: 0.9;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  z-index: 10000;
+}
+
+#faceHudLang:active {
+  opacity: 0.7;
+}
+
+/* Расширенный блок диалога */
+.ai-box {
+  width: 100%;
+  max-width: 640px;
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: bold;
+  font-size: 14px;
+  color: #f8f8f2;
+}
+
+.ai-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#aiState {
+  font-size: 12px;
+  color: #aaa;
+  font-weight: normal;
+}
+
+.ai-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.controls-wrap {
+  flex-wrap: wrap;
+}
+
+input[type="password"],
+input[type="text"] {
+  flex: 1;
+  padding: 9px;
+  border-radius: 6px;
+  border: 1px solid #444;
+  background: #111;
+  color: #fff;
+  font-size: 14px;
+  min-width: 0;
+}
+
+.btn-small {
+  flex: 0 0 auto;
+  padding: 8px 11px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+.btn-green { background: #28a745; }
+.btn-purple { background: #6f42c1; }
+.btn-red { background: #dc3545; }
+.btn-gray { background: #495057; }
+.btn-amber { background: #d97706; }
+
+.checkbox-label {
+  font-size: 12px;
+  color: #ccc;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.ai-box.fullscreen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  z-index: 9999;
+  border-radius: 0;
+  padding: 12px;
+  background: #141414;
+}
+
+.ai-box.fullscreen #aiChatLog {
+  flex: 1;
+  height: auto;
+  font-size: 15px;
+}
+
+#aiChatLog {
+  background: #111;
+  border-radius: 6px;
+  padding: 10px;
+  height: 240px;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.45;
+  border: 1px solid #2a2a2a;
+}
+
+.msg-user {
+  color: #8be9fd;
+  margin-bottom: 6px;
+}
+
+.msg-bot {
+  color: #50fa7b;
+  margin-bottom: 8px;
+}
+
+.msg-sys {
+  color: #888;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #aaa;
+  margin-top: 4px;
+}
+
+.slider-row input {
+  flex: 1;
+}

@@ -1,0 +1,18 @@
+{
+  "name": "smart-robot-vision",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart Robot Vision and Voice browser application",
+  "scripts": {
+    "start": "node scripts/start.js",
+    "dev": "node --watch scripts/start.js",
+    "build": "node scripts/build-pwa.js",
+    "build:android": "node scripts/build-pwa.js",
+    "preview:android": "npm run build:android && node scripts/serve-pwa.js",
+    "test": "node scripts/build-pwa.js && node test/server.test.js",
+    "check": "npm test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
