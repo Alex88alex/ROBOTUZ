@@ -2,7 +2,7 @@
 // commands.js — Единый центр локальных голосовых команд (RU / PL)
 
 import { executeRobotCommand } from './vision.js';
-import { getLiveWeatherAndCurrency, setLanguage, getLanguage, normalizeLangTag, getLangMeta, closeVoiceDialog, announceTimerFinished } from './voice.js';
+import { getLiveWeatherAndCurrency, setLanguage, getLanguage, normalizeLangTag, getLangMeta, closeVoiceDialog, announceTimerFinished, announceAlarmFinished } from './voice.js';
 import { loadSettings, saveSettings } from './storage.js';
 
 function hasAny(text, keywords) {
@@ -20,6 +20,8 @@ function startsWithAny(text, keywords) {
 
 let localTimer = null;
 let awaitingTimerDuration = false;
+let localAlarm = null;
+let awaitingAlarmTime = false;
 
 const TIMER_NUMBER_WORDS = {
   ноль: 0, нуль: 0,
@@ -36,6 +38,22 @@ const TIMER_NUMBER_WORDS = {
   siedemnaście: 17, osiemnaście: 18, dziewiętnaście: 19,
   dwadzieścia: 20, trzydzieści: 30, czterdzieści: 40, pięćdziesiąt: 50,
   sześćdziesiąt: 60
+};
+
+const ALARM_TIME_WORDS = {
+  ...TIMER_NUMBER_WORDS,
+  pierwsza: 1, pierwszą: 1, pierwszej: 1,
+  druga: 2, drugą: 2, drugiej: 2,
+  trzecia: 3, trzecią: 3, trzeciej: 3,
+  czwarta: 4, czwartą: 4, czwartej: 4,
+  piąta: 5, piątą: 5, piątej: 5,
+  szósta: 6, szóstą: 6, szóstej: 6,
+  siódma: 7, siódmą: 7, siódmej: 7,
+  ósma: 8, ósmą: 8, ósmej: 8,
+  dziewiąta: 9, dziewiątą: 9, dziewiątej: 9,
+  dziesiąta: 10, dziesiątą: 10, dziesiątej: 10,
+  jedenasta: 11, jedenastą: 11, jedenastej: 11,
+  dwunasta: 12, dwunastą: 12, dwunastej: 12
 };
 
 const timerNumberPattern = `(?:\\d+|${Object.keys(TIMER_NUMBER_WORDS)
@@ -76,6 +94,112 @@ function parseTimerDuration(text) {
 
   if (!foundDuration || totalMs > 24 * 60 * 60 * 1000) return null;
   return totalMs;
+}
+
+function parseAlarmTime(text) {
+  const normalized = text.toLowerCase().replace(/ё/g, 'е');
+  let hour;
+  let minute;
+
+  const digitalTime = normalized.match(/(\d{1,2})\s*[:.,]\s*(\d{1,2})/);
+  if (digitalTime) {
+    hour = Number(digitalTime[1]);
+    minute = Number(digitalTime[2]);
+  } else {
+    const tokens = normalized
+      .replace(/[^a-ząćęłńóśźżа-я0-9\s]/gi, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    const ignoredSuffixes = new Set([
+      'утра', 'дня', 'вечера', 'вечером', 'ночью',
+      'rano', 'wieczorem', 'nocy', 'po', 'południu', 'poludniu',
+      'am', 'pm', 'завтра', 'jutro', 'tomorrow'
+    ]);
+
+    let end = tokens.length - 1;
+    while (end >= 0 && ignoredSuffixes.has(tokens[end])) end--;
+
+    const values = [];
+    while (end >= 0) {
+      const token = tokens[end];
+      const value = /^\d{1,2}$/.test(token) ? Number(token) : ALARM_TIME_WORDS[token];
+      if (value === undefined) break;
+      values.unshift(value);
+      end--;
+    }
+
+    if (values.length >= 3) {
+      const [first, second, third] = values.slice(-3);
+      if (first >= 20 && second <= 9 && first + second <= 23) {
+        hour = first + second;
+        minute = third;
+      } else if (second === 0 && third <= 9) {
+        hour = first;
+        minute = third;
+      } else {
+        hour = values[values.length - 2];
+        minute = values[values.length - 1];
+      }
+    } else if (values.length === 2) {
+      const [first, second] = values;
+      if (first >= 20 && second > 0 && second <= 9 && first + second <= 23) {
+        hour = first + second;
+        minute = 0;
+      } else {
+        hour = first;
+        minute = second;
+      }
+    } else if (values.length === 1) {
+      hour = values[0];
+      minute = 0;
+    }
+  }
+
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23 ||
+      !Number.isInteger(minute) || minute < 0 || minute > 59) {
+    return null;
+  }
+
+  const tokens = normalized.split(/\s+/);
+  const evening = tokens.some((token) =>
+    ['вечера', 'вечером', 'дня', 'wieczorem', 'pm'].includes(token)
+  ) || (tokens.includes('po') && (tokens.includes('południu') || tokens.includes('poludniu')));
+  const morning = tokens.some((token) =>
+    ['утра', 'rano', 'am'].includes(token)
+  );
+  if (evening && hour < 12) hour += 12;
+  else if (morning && hour === 12) hour = 0;
+
+  return {
+    hour,
+    minute,
+    tomorrow: tokens.some((token) => ['завтра', 'jutro', 'tomorrow'].includes(token))
+  };
+}
+
+function formatAlarmTime(hour, minute) {
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+function startLocalAlarm(time, lang) {
+  const now = new Date();
+  const target = new Date(now);
+  target.setHours(time.hour, time.minute, 0, 0);
+
+  if (time.tomorrow) {
+    target.setDate(target.getDate() + 1);
+  } else if (target <= now) {
+    target.setDate(target.getDate() + 1);
+  }
+
+  const replaced = localAlarm !== null;
+  if (localAlarm !== null) clearTimeout(localAlarm);
+  localAlarm = setTimeout(() => {
+    localAlarm = null;
+    announceAlarmFinished(lang);
+  }, target.getTime() - now.getTime());
+
+  return { target, replaced };
 }
 
 function formatTimerDuration(durationMs) {
@@ -292,9 +416,103 @@ export function processLocalCommand(rawText, executeActions = true) {
     (!hasRuLetters && /[a-z]/.test(clean));
   const replyLang = isPl ? 'pl-PL' : 'ru-RU';
 
+  const alarmCancel = startsWithAny(clean, [
+    'отмени будильник', 'отменить будильник', 'останови будильник',
+    'остановить будильник', 'выключи будильник', 'выключить будильник',
+    'отключи будильник', 'отключить будильник', 'сбрось будильник',
+    'сбросить будильник', 'anuluj budzik', 'zatrzymaj budzik',
+    'wyłącz budzik', 'wylacz budzik', 'odwołaj budzik', 'odwolaj budzik',
+    'anuluj alarm', 'wyłącz alarm', 'wylacz alarm'
+  ]);
+  if (alarmCancel) {
+    const hadAlarm = localAlarm !== null;
+    const wasAwaitingTime = awaitingAlarmTime;
+    if (executeActions) {
+      awaitingAlarmTime = false;
+      if (localAlarm !== null) clearTimeout(localAlarm);
+      localAlarm = null;
+    }
+    return {
+      handled: true,
+      lang: replyLang,
+      reply: isPl
+        ? (hadAlarm ? 'Budzik wyłączony.' : wasAwaitingTime ? 'Ustawianie budzika anulowane.' : 'Nie ma aktywnego budzika.')
+        : (hadAlarm ? 'Будильник отключён.' : wasAwaitingTime ? 'Установка будильника отменена.' : 'Активного будильника нет.')
+    };
+  }
+
+  if (awaitingAlarmTime) {
+    const alarmTime = parseAlarmTime(clean);
+    if (alarmTime !== null) {
+      awaitingAlarmTime = false;
+      if (executeActions) {
+        const { target, replaced } = startLocalAlarm(alarmTime, replyLang);
+        const today = new Date().toDateString() === target.toDateString();
+        const day = isPl ? (today ? 'dziś' : 'jutro') : (today ? 'сегодня' : 'завтра');
+        const timeText = formatAlarmTime(alarmTime.hour, alarmTime.minute);
+        return {
+          handled: true,
+          lang: replyLang,
+          reply: isPl
+            ? `${replaced ? 'Poprzedni budzik zastąpiony. ' : ''}Budzik ustawiony na ${day}, ${timeText}.`
+            : `${replaced ? 'Предыдущий будильник заменён. ' : ''}Будильник установлен на ${day}, ${timeText}.`
+        };
+      }
+      return {
+        handled: true,
+        lang: replyLang,
+        reply: isPl ? 'Budzik ustawiony.' : 'Будильник установлен.'
+      };
+    }
+    if (executeActions) awaitingAlarmTime = false;
+  }
+
+  if (startsWithAny(clean, [
+    'будильник', 'поставь будильник', 'включи будильник', 'установи будильник',
+    'заведи будильник', 'настрой будильник',
+    'budzik', 'ustaw budzik', 'włącz budzik', 'wlacz budzik',
+    'nastaw budzik', 'uruchom budzik', 'zrób budzik', 'zrob budzik'
+  ])) {
+    const alarmTime = parseAlarmTime(clean);
+    if (alarmTime === null) {
+      if (executeActions) awaitingAlarmTime = true;
+      return {
+        handled: true,
+        lang: replyLang,
+        reply: isPl
+          ? 'Na którą godzinę ustawić budzik? Na przykład: „ustaw budzik na 7:30”.'
+          : 'На какое время поставить будильник? Например: «поставь будильник на 7:30».'
+      };
+    }
+    if (executeActions) {
+      awaitingAlarmTime = false;
+      const { target, replaced } = startLocalAlarm(alarmTime, replyLang);
+      const today = new Date().toDateString() === target.toDateString();
+      const day = isPl ? (today ? 'dziś' : 'jutro') : (today ? 'сегодня' : 'завтра');
+      const timeText = formatAlarmTime(alarmTime.hour, alarmTime.minute);
+      return {
+        handled: true,
+        lang: replyLang,
+        reply: isPl
+          ? `${replaced ? 'Poprzedni budzik zastąpiony. ' : ''}Budzik ustawiony na ${day}, ${timeText}.`
+          : `${replaced ? 'Предыдущий будильник заменён. ' : ''}Будильник установлен на ${day}, ${timeText}.`
+      };
+    }
+    return {
+      handled: true,
+      lang: replyLang,
+      reply: isPl ? 'Budzik ustawiony.' : 'Будильник установлен.'
+    };
+  }
+
   const timerCancel = startsWithAny(clean, [
-    'отмени таймер', 'останови таймер', 'сбрось таймер',
-    'anuluj timer', 'zatrzymaj timer', 'anuluj minutnik', 'zatrzymaj minutnik'
+    'отмени таймер', 'отменить таймер', 'останови таймер', 'остановить таймер',
+    'выключи таймер', 'выключить таймер', 'отключи таймер', 'отключить таймер',
+    'сбрось таймер', 'сбросить таймер', 'останови минутник', 'выключи минутник',
+    'отключи минутник', 'сбрось минутник',
+    'anuluj timer', 'anuluj minutnik', 'zatrzymaj timer', 'zatrzymaj minutnik',
+    'wyłącz timer', 'wyłącz minutnik', 'wylacz timer', 'wylacz minutnik',
+    'odwołaj timer', 'odwołaj minutnik', 'odwolaj timer', 'odwolaj minutnik'
   ]);
   if (timerCancel) {
     awaitingTimerDuration = false;

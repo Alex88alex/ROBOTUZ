@@ -643,8 +643,12 @@ async function handleUserQuery(userText, continueVoiceDialog = false) {
       cleanReply = rawReply.replace(/\[CMD:(STOP|SPIN|COME|FOLLOW|TURN_LEFT|TURN_RIGHT|LOOK_ONLY)\]/gi, '').trim();
     }
 
-    renderMessage('bot', cleanReply, true);
-    await speak(cleanReply, { lang });
+    if (cleanReply) {
+      renderMessage('bot', cleanReply, true);
+      await speak(cleanReply, { lang });
+    } else {
+      setAiState(lang === 'pl-PL' ? 'Oczekiwanie...' : 'Ожидание...', '#aaa');
+    }
     isBusy = false;
     continueOrCloseDialog(continueVoiceDialog, userText);
   } catch (err) {
