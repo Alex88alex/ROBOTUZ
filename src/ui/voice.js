@@ -654,17 +654,15 @@ function isWakeWord(rawHeard) {
   if (!clean) return false;
 
   const wakeList = getCustomWakeWords();
-  if (wakeList.some((w) => clean.includes(w))) return true;
+  if (wakeList.some((w) => clean === w || clean.startsWith(`${w} `))) return true;
 
-  const words = clean.split(' ');
+  const firstWord = clean.split(' ')[0];
   for (const w of wakeList) {
     if (w.includes(' ')) continue;
     const maxDist = w.length >= 6 ? 2 : w.length >= 4 ? 1 : 0;
     if (maxDist === 0) continue;
-    for (const hw of words) {
-      if (Math.abs(hw.length - w.length) <= maxDist && levenshtein(hw, w) <= maxDist) {
-        return true;
-      }
+    if (Math.abs(firstWord.length - w.length) <= maxDist && levenshtein(firstWord, w) <= maxDist) {
+      return true;
     }
   }
   return false;
@@ -673,16 +671,25 @@ function isWakeWord(rawHeard) {
 function stripWakeWord(text) {
   let res = text.trim();
   const wakeList = getCustomWakeWords();
-  for (const w of wakeList) {
-    const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/е/g, '[её]');
-    const rx = new RegExp(`^${escaped}[,\\s.!?-]*`, 'i');
-    if (rx.test(res)) {
-      return res.replace(rx, '').trim();
+  while (res) {
+    let removed = false;
+    for (const w of wakeList) {
+      const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/е/g, '[её]');
+      const rx = new RegExp(`^${escaped}(?=$|[,\\s.!?-])[,\\s.!?-]*`, 'i');
+      if (rx.test(res)) {
+        res = res.replace(rx, '').trim();
+        removed = true;
+        break;
+      }
     }
-  }
-  const firstWord = res.split(/[\s,.!?-]+/)[0] || '';
-  if (firstWord && isWakeWord(firstWord)) {
-    return res.slice(firstWord.length).replace(/^[,.\s!?-]+/, '').trim();
+    if (removed) continue;
+
+    const firstWord = res.split(/[\s,.!?-]+/)[0] || '';
+    if (firstWord && isWakeWord(firstWord)) {
+      res = res.slice(firstWord.length).replace(/^[,.\s!?-]+/, '').trim();
+      continue;
+    }
+    break;
   }
   return res;
 }
@@ -765,7 +772,7 @@ export function startLocalWakeListener(preservePending = false, retry = false) {
       if (inDialogMode || isRecording || isSpeaking || isThinking) return;
 
       let currentSessionText = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
+      for (let i = 0; i < event.results.length; i++) {
         currentSessionText += event.results[i][0].transcript + ' ';
       }
       currentSessionText = currentSessionText.trim();
@@ -821,6 +828,9 @@ export function startLocalWakeListener(preservePending = false, retry = false) {
 
     wakeRec.onend = () => {
       if (wakeRecActive && !inDialogMode && !isRecording && !isSpeaking && !isThinking) {
+        if (latestFullHeard && isWakeWord(latestFullHeard)) {
+          pendingWakeBase = latestFullHeard;
+        }
         wakeRestartTimer = setTimeout(() => {
           wakeRestartTimer = null;
           if (wakeRecActive && !inDialogMode && !isRecording && !isSpeaking && !isThinking) {
