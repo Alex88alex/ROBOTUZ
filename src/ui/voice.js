@@ -221,7 +221,7 @@ export function getLanguage() {
   return currentLang;
 }
 
-function playBeep(freq = 880, dur = 0.12) {
+function playBeep(freq = 920, dur = 0.25) {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     const bCtx = new Ctx();
@@ -229,13 +229,13 @@ function playBeep(freq = 880, dur = 0.12) {
     const gain = bCtx.createGain();
     osc.type = 'sine';
     osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.18, bCtx.currentTime);
+    gain.gain.setValueAtTime(0.35, bCtx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, bCtx.currentTime + dur);
     osc.connect(gain);
     gain.connect(bCtx.destination);
     osc.start();
     osc.stop(bCtx.currentTime + dur);
-    setTimeout(() => { try { bCtx.close(); } catch (e) {} }, 250);
+    setTimeout(() => { try { bCtx.close(); } catch (e) {} }, dur + 100);
   } catch (e) {}
 }
 
@@ -739,6 +739,15 @@ export function startLocalWakeListener(preservePending = false, retry = false) {
 
 
   if (!SpeechRec) return;
+  if (retry && wakeRec && wakeRecActive && wakeRec.lang === currentLang) {
+    try {
+      wakeRec.start();
+      return;
+    } catch (error) {
+      logChat('sys', `Не удалось продолжить распознавание: ${error.message}`);
+    }
+  }
+  if (!retry && wakeRec && wakeRecActive && wakeRec.lang === currentLang) return;
   if (wakeRec) {
     try {
       wakeRec.onend = null;
@@ -760,7 +769,7 @@ export function startLocalWakeListener(preservePending = false, retry = false) {
   try {
     wakeRec = new SpeechRec();
     wakeRec.lang = currentLang;
-    wakeRec.continuous = false;
+    wakeRec.continuous = true;
     wakeRec.interimResults = true;
     wakeRecActive = true;
 
@@ -899,9 +908,9 @@ function triggerLocalWakeResponse(heardText) {
     forceLocal: true,
     onDone: () => {
       if (!inDialogMode) return;
-      playBeep(920, 0.12);
-            setTimeout(() => {
+      setTimeout(() => {
         if (!inDialogMode) return;
+        playBeep();
         const settings = loadSettings();
         if (!settings.whisperMode || !settings.geminiKey || settings.aiEnabled === false) {
           startLocalDialogTurn();
@@ -909,7 +918,6 @@ function triggerLocalWakeResponse(heardText) {
           startVoiceCapture('dialog', 60000, true);
         }
       }, 350);
-
     }
   });
 }
@@ -1222,9 +1230,9 @@ export function triggerManualListen() {
   }
   stopLocalWakeListener();
   inDialogMode = true;
+  playBeep();
   const settings = loadSettings();
   if (!settings.whisperMode || !settings.geminiKey || settings.aiEnabled === false) {
-    playBeep(920, 0.12);
     startLocalDialogTurn();
   } else {
     startVoiceCapture('dialog', 60000, true);
@@ -1455,9 +1463,9 @@ export function continueOrCloseDialog(continueVoiceDialog, userText) {
     t.includes('koniec');
 
   if (continueVoiceDialog && inDialogMode && !isGoodbye) {
-    playBeep(920, 0.12);
     setTimeout(() => {
         if (!inDialogMode) return;
+        playBeep();
         const settings = loadSettings();
         if (!settings.whisperMode || !settings.geminiKey || settings.aiEnabled === false) {
           startLocalDialogTurn();
