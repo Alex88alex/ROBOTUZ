@@ -1419,7 +1419,22 @@ export function closeVoiceDialog() {
 
 export function announceTimerFinished(lang = 'ru-RU') {
   const resolvedLang = normalizeLangTag(lang);
-  const message = resolvedLang.startsWith('pl') ? 'Czas minął.' : 'Время вышло.';
+  const message = resolvedLang.startsWith('pl')
+    ? 'Uwaga! Minutnik zakończył odliczanie. Ustawiony czas właśnie minął.'
+    : 'Внимание! Таймер сработал. Установленное время закончилось.';
+  logChat('bot', message);
+  speak(message, {
+    lang: resolvedLang,
+    forceLocal: true,
+    onDone: () => startLocalWakeListener(false)
+  });
+}
+
+export function announceAlarmFinished(lang = 'ru-RU') {
+  const resolvedLang = normalizeLangTag(lang);
+  const message = resolvedLang.startsWith('pl')
+    ? 'Uwaga! Właśnie włączył się Twój budzik. Nadeszła zaplanowana godzina.'
+    : 'Внимание! Сработал ваш будильник. Наступило время, на которое вы его установили.';
   logChat('bot', message);
   speak(message, {
     lang: resolvedLang,
