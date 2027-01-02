@@ -239,19 +239,33 @@ function playBeep(freq = 880, dur = 0.12) {
 }
 
 let availableVoices = [];
-export function refreshSynthVoices() {
-  if ('speechSynthesis' in window) {
-    availableVoices = window.speechSynthesis.getVoices() || [];
-    if (onVoicesChangedCallback) onVoicesChangedCallback(availableVoices);
+function loadSynthVoices(notify = false) {
+  if (!('speechSynthesis' in window)) return availableVoices;
+
+  const nextVoices = window.speechSynthesis.getVoices() || [];
+  const changed = nextVoices.length !== availableVoices.length
+    || nextVoices.some((voice, index) => {
+      const previous = availableVoices[index];
+      return !previous
+        || voice.voiceURI !== previous.voiceURI
+        || voice.name !== previous.name
+        || voice.lang !== previous.lang;
+    });
+
+  availableVoices = nextVoices;
+  if (notify && changed && onVoicesChangedCallback) {
+    onVoicesChangedCallback(availableVoices);
   }
   return availableVoices;
 }
-function loadSynthVoices() {
-  refreshSynthVoices();
+
+export function refreshSynthVoices() {
+  return loadSynthVoices(true);
 }
+
 loadSynthVoices();
 if ('speechSynthesis' in window && window.speechSynthesis.onvoiceschanged !== undefined) {
-  window.speechSynthesis.onvoiceschanged = loadSynthVoices;
+  window.speechSynthesis.onvoiceschanged = () => loadSynthVoices(true);
 }
 
 export function getVoicesForLang(langCode) {
