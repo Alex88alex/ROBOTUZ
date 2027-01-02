@@ -104,7 +104,8 @@ function startLocalTimer(durationMs, lang) {
 const LOCAL_ENVIRONMENT_PREFIXES = [
   'погода', 'погод', 'какая погода', 'какая завтра погода', 'погода завтра',
   'температура', 'температур', 'на улице', 'курс', 'доллар', 'евро', 'злоты',
-  'валюта', 'сколько времени', 'сколько сейчас времени', 'сколько сейчас',
+  'валюта', 'сколько времени', 'сколько время', 'сколько сейчас времени',
+  'сколько сейчас время', 'сколько сейчас',
   'который час', 'время', 'какое сегодня число', 'какая сегодня дата',
   'дата', 'число', 'weather', 'temperature', 'exchange rate', 'what time',
   'what is the weather', 'what date', 'pogoda', 'temperatura', 'kurs',
@@ -437,7 +438,7 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
 
   // 6. Дистанция: ближе / ещё чуть ближе
-  if (startsWithAny(clean, ['ближе', 'поближе', 'подъедь', 'ко мне', 'сюда', 'чуть ближе', 'немного ближе', 'немножко ближе', 'bliżej', 'podejdź', 'chodź tu', 'trochę bliżej', 'lekko bliżej'])) {
+  if (startsWithAny(clean, ['ближе', 'поближе', 'подойди', 'подойдите', 'подъедь', 'подъедь ко мне', 'подойди ко мне', 'подойди сюда', 'ко мне', 'сюда', 'чуть ближе', 'немного ближе', 'немножко ближе', 'bliżej', 'podejdź', 'chodź tu', 'trochę bliżej', 'lekko bliżej'])) {
     const isLittle = hasAny(clean, ['чуть', 'немного', 'немножко', 'trochę', 'lekko']);
     if (executeActions) executeRobotCommand(isLittle ? 'closer_small' : 'closer');
     return {

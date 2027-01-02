@@ -30,6 +30,7 @@ let wakeProbeCooldownUntil = 0;
 let speechRecWorking = false;
 
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+const SPEECH_PAUSE_MS = 2200;
 let wakeRec = null;
 let wakeRecActive = false;
 let wakePhraseTimer = null;
@@ -782,26 +783,20 @@ export function startLocalWakeListener(preservePending = false, retry = false) {
       }
 
       if (isWakeWord(clean)) {
-        const afterWake = stripWakeWord(combined);
-        const instantCmd = afterWake ? processLocalCommand(afterWake, false) : null;
-
-        if (instantCmd && instantCmd.handled) {
-          finalizeWakeCommand(combined);
-          return;
-        }
-
         if (!pendingWakeBase) {
           pendingWakeBase = currentSessionText;
         }
-        if (!wakePhraseTimer) {
+        if (wakePhraseTimer) {
+          clearTimeout(wakePhraseTimer);
+        } else {
           setAiBadge('⏳ Жду команду...', '#0ff');
-          wakePhraseTimer = setTimeout(() => {
-            wakePhraseTimer = null;
-            if (wakeRecActive && !inDialogMode && !isRecording && !isSpeaking && !isThinking) {
-              finalizeWakeCommand(latestFullHeard || pendingWakeBase);
-            }
-          }, 900);
         }
+        wakePhraseTimer = setTimeout(() => {
+          wakePhraseTimer = null;
+          if (wakeRecActive && !inDialogMode && !isRecording && !isSpeaking && !isThinking) {
+            finalizeWakeCommand(latestFullHeard || pendingWakeBase);
+          }
+        }, SPEECH_PAUSE_MS);
       }
     };
 
@@ -930,6 +925,7 @@ function startLocalDialogTurn() {
   let finalParts = [];
   let latestInterim = '';
   let silenceTimer = null;
+  let dialogRestartTimer = null;
   let submitted = false;
 
   const submitDialogText = () => {
@@ -938,6 +934,10 @@ function startLocalDialogTurn() {
     if (silenceTimer) {
       clearTimeout(silenceTimer);
       silenceTimer = null;
+    }
+    if (dialogRestartTimer) {
+      clearTimeout(dialogRestartTimer);
+      dialogRestartTimer = null;
     }
     isRecording = false;
     notifyListening(false);
@@ -960,7 +960,20 @@ function startLocalDialogTurn() {
     if (silenceTimer) clearTimeout(silenceTimer);
     silenceTimer = setTimeout(() => {
       submitDialogText();
-    }, 2000);
+    }, SPEECH_PAUSE_MS);
+  };
+
+  const restartDialogRecognition = () => {
+    if (dialogRestartTimer) clearTimeout(dialogRestartTimer);
+    dialogRestartTimer = setTimeout(() => {
+      dialogRestartTimer = null;
+      if (submitted || !isRecording) return;
+      try {
+        dRec.start();
+      } catch (error) {
+        logChat('sys', `Не удалось продолжить распознавание: ${error.message}`);
+      }
+    }, 250);
   };
 
   dRec.onresult = (event) => {
@@ -991,6 +1004,11 @@ function startLocalDialogTurn() {
 
   dRec.onerror = (e) => {
     if (e.error === 'no-speech') return;
+    const accumulated = (finalParts.join(' ') + ' ' + latestInterim).trim();
+    if (accumulated) {
+      resetSilenceTimer();
+      return;
+    }
     submitDialogText();
   };
 
@@ -998,7 +1016,8 @@ function startLocalDialogTurn() {
     if (submitted) return;
     const accumulated = (finalParts.join(' ') + ' ' + latestInterim).trim();
     if (accumulated) {
-      submitDialogText();
+      resetSilenceTimer();
+      restartDialogRecognition();
     } else {
       isRecording = false;
       notifyListening(false);
