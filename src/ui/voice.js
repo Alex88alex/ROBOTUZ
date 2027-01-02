@@ -1390,6 +1390,17 @@ export function closeVoiceDialog() {
   startLocalWakeListener(false);
 }
 
+export function announceTimerFinished(lang = 'ru-RU') {
+  const resolvedLang = normalizeLangTag(lang);
+  const message = resolvedLang.startsWith('pl') ? 'Czas minął.' : 'Время вышло.';
+  logChat('bot', message);
+  speak(message, {
+    lang: resolvedLang,
+    forceLocal: true,
+    onDone: () => startLocalWakeListener(false)
+  });
+}
+
 export function continueOrCloseDialog(continueVoiceDialog, userText) {
   const t = (userText || '').toLowerCase();
   const isGoodbye =

@@ -2,11 +2,94 @@
 // commands.js — Единый центр локальных голосовых команд (RU / PL)
 
 import { executeRobotCommand } from './vision.js';
-import { getLiveWeatherAndCurrency, setLanguage, getLanguage, normalizeLangTag, getLangMeta, closeVoiceDialog } from './voice.js';
+import { getLiveWeatherAndCurrency, setLanguage, getLanguage, normalizeLangTag, getLangMeta, closeVoiceDialog, announceTimerFinished } from './voice.js';
 import { loadSettings, saveSettings } from './storage.js';
 
 function hasAny(text, keywords) {
   return keywords.some((kw) => text.includes(kw));
+}
+
+let localTimer = null;
+let awaitingTimerDuration = false;
+
+const TIMER_NUMBER_WORDS = {
+  ноль: 0, нуль: 0,
+  один: 1, одна: 1, одну: 1, одно: 1,
+  два: 2, две: 2, три: 3, четыре: 4, пять: 5, шесть: 6,
+  семь: 7, восемь: 8, девять: 9, десять: 10, одиннадцать: 11,
+  двенадцать: 12, тринадцать: 13, четырнадцать: 14, пятнадцать: 15,
+  шестнадцать: 16, семнадцать: 17, восемнадцать: 18, девятнадцать: 19,
+  двадцать: 20, тридцать: 30, сорок: 40, пятьдесят: 50, шестьдесят: 60,
+  jeden: 1, jedna: 1, jedną: 1, jedno: 1, dwa: 2, dwie: 2,
+  trzy: 3, cztery: 4, pięć: 5, sześć: 6, siedem: 7, osiem: 8,
+  dziewięć: 9, dziesięć: 10, jedenaście: 11, dwanaście: 12,
+  trzynaście: 13, czternaście: 14, piętnaście: 15, szesnaście: 16,
+  siedemnaście: 17, osiemnaście: 18, dziewiętnaście: 19,
+  dwadzieścia: 20, trzydzieści: 30, czterdzieści: 40, pięćdziesiąt: 50,
+  sześćdziesiąt: 60
+};
+
+const timerNumberPattern = `(?:\\d+|${Object.keys(TIMER_NUMBER_WORDS)
+  .sort((a, b) => b.length - a.length)
+  .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|')})`;
+const timerUnitPattern = '(час(?:а|ов|у)?|ч|godzin(?:a|y|ę)?|godz\\.?|минут(?:а|ы|у|ę)?|мин|minutes?|minuty?|min|секунд(?:а|ы|у|ę)?|сек|seconds?|sec|sekundy?|sekund)';
+const timerDurationPattern = new RegExp(
+  `(?:^|\\s)(${timerNumberPattern}(?:\\s+${timerNumberPattern})?)\\s*${timerUnitPattern}(?=$|\\s|[,.!?])`,
+  'giu'
+);
+
+function parseTimerDuration(text) {
+  timerDurationPattern.lastIndex = 0;
+  let totalMs = 0;
+  let foundDuration = false;
+  let match;
+
+  while ((match = timerDurationPattern.exec(text))) {
+    const numberText = match[1].toLowerCase();
+    const amount = /^\d+$/.test(numberText)
+      ? Number(numberText)
+      : numberText.split(/\s+/).reduce((sum, word) => {
+          const value = TIMER_NUMBER_WORDS[word];
+          return value === undefined ? NaN : sum + value;
+        }, 0);
+    if (!Number.isInteger(amount) || amount <= 0) continue;
+
+    const unit = match[2].toLowerCase();
+    const multiplier = /^(?:час|ч|godzin|godz)/.test(unit)
+      ? 60 * 60 * 1000
+      : /^(?:мин|minute|min)/.test(unit)
+        ? 60 * 1000
+        : 1000;
+    totalMs += amount * multiplier;
+    foundDuration = true;
+  }
+
+  if (!foundDuration || totalMs > 24 * 60 * 60 * 1000) return null;
+  return totalMs;
+}
+
+function formatTimerDuration(durationMs) {
+  let seconds = Math.ceil(durationMs / 1000);
+  const hours = Math.floor(seconds / 3600);
+  seconds %= 3600;
+  const minutes = Math.floor(seconds / 60);
+  seconds %= 60;
+  const parts = [];
+  if (hours) parts.push(`${hours} ч`);
+  if (minutes) parts.push(`${minutes} мин`);
+  if (seconds) parts.push(`${seconds} сек`);
+  return parts.join(' ');
+}
+
+function startLocalTimer(durationMs, lang) {
+  const replaced = localTimer !== null;
+  if (localTimer !== null) clearTimeout(localTimer);
+  localTimer = setTimeout(() => {
+    localTimer = null;
+    announceTimerFinished(lang);
+  }, durationMs);
+  return replaced;
 }
 
 const VOICE_LANG_SWITCH_RULES = [
@@ -182,6 +265,67 @@ export function processLocalCommand(rawText, executeActions = true) {
   const hasRuLetters = /[а-яё]/.test(clean);
   const isPl = currentLang === 'pl-PL' || hasPlLetters || (!hasRuLetters && /[a-z]/.test(clean));
   const replyLang = isPl ? 'pl-PL' : 'ru-RU';
+
+  const timerCancel = hasAny(clean, [
+    'отмени таймер', 'останови таймер', 'сбрось таймер',
+    'anuluj timer', 'zatrzymaj timer', 'anuluj minutnik', 'zatrzymaj minutnik'
+  ]);
+  if (timerCancel) {
+    awaitingTimerDuration = false;
+    const hadTimer = localTimer !== null;
+    if (executeActions && localTimer !== null) {
+      clearTimeout(localTimer);
+      localTimer = null;
+    }
+    return {
+      handled: true,
+      lang: replyLang,
+      reply: isPl
+        ? (hadTimer ? 'Minutnik anulowany.' : 'Nie ma aktywnego minutnika.')
+        : (hadTimer ? 'Таймер отменён.' : 'Активного таймера нет.')
+    };
+  }
+
+  if (awaitingTimerDuration) {
+    const durationMs = parseTimerDuration(clean);
+    if (durationMs !== null) {
+      awaitingTimerDuration = false;
+      if (executeActions) startLocalTimer(durationMs, replyLang);
+      return {
+        handled: true,
+        lang: replyLang,
+        reply: isPl
+          ? `Minutnik ustawiony na ${formatTimerDuration(durationMs)}.`
+          : `Таймер поставлен на ${formatTimerDuration(durationMs)}.`
+      };
+    }
+    if (executeActions) awaitingTimerDuration = false;
+  }
+
+  if (hasAny(clean, ['таймер', 'timer', 'минутник'])) {
+    const durationMs = parseTimerDuration(clean);
+    if (durationMs === null) {
+      if (executeActions) awaitingTimerDuration = true;
+      return {
+        handled: true,
+        lang: replyLang,
+        reply: isPl
+          ? 'Na jak długo ustawić minutnik? Powiedz na przykład: „timer na 5 minut”.'
+          : 'На сколько поставить таймер? Например: «таймер на 5 минут».'
+      };
+    }
+    if (executeActions) {
+      awaitingTimerDuration = false;
+      startLocalTimer(durationMs, replyLang);
+    }
+    return {
+      handled: true,
+      lang: replyLang,
+      reply: isPl
+        ? `Minutnik ustawiony na ${formatTimerDuration(durationMs)}.`
+        : `Таймер поставлен на ${formatTimerDuration(durationMs)}.`
+    };
+  }
   
   if (hasAny(clean, [
     'пока', 'до свидания', 'разговор закончен', 'хватит', 'всё хватит',
@@ -192,7 +336,7 @@ export function processLocalCommand(rawText, executeActions = true) {
     return {
       handled: true,
       lang: replyLang,
-      reply: isPl ? 'Do usłyszenia! Jeśli będziesz mnie potrzebować, zawołaj.' : 'До связи! Если понадоблюсь — просто позови.'
+      reply: isPl ? 'Pa.' : 'Пока.'
     };
   }
 
