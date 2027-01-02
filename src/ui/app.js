@@ -26,7 +26,11 @@ import {
   restartAudioPipeline,
   startLocalWakeListener,
   continueOrCloseDialog,
-  refreshLiveEnvironment
+  refreshLiveEnvironment,
+  normalizeLangTag,
+  getLangMeta,
+  getVoicesForLang,
+  refreshSynthVoices
 } from './voice.js';
 
 import {
@@ -59,20 +63,120 @@ document.addEventListener('DOMContentLoaded', () => {
     onChatMsg: (type, text) => {
       if (type === 'sys') addSysMessage(text);
       else renderMessage(type, text, true);
-    }
+    },
+    onVoicesChanged: () => renderVoiceSelect()
+  });
+
+  window.addEventListener('robot-lang-changed', () => {
+    renderLangChips();
+    renderVoiceSelect();
   });
 });
 
+function getEnabledLangs() {
+  const settings = loadSettings();
+  const list = Array.isArray(settings.enabledLangs) && settings.enabledLangs.length
+    ? settings.enabledLangs.map(normalizeLangTag)
+    : ['ru-RU', 'pl-PL'];
+  const unique = [...new Set(list)];
+  return unique.length ? unique : ['ru-RU', 'pl-PL'];
+}
+
+function renderLangChips() {
+  const wrap = document.getElementById('ttsLangChips');
+  if (!wrap) return;
+  const langs = getEnabledLangs();
+  const active = normalizeLangTag(getLanguage());
+  wrap.innerHTML = '';
+
+  langs.forEach((code) => {
+    const meta = getLangMeta(code);
+    const chip = document.createElement('span');
+    chip.className = code === active ? 'lang-chip active' : 'lang-chip';
+
+    const label = document.createElement('span');
+    label.className = 'lang-chip-select';
+    label.textContent = `${meta.badge} (${code})`;
+    label.title = `Переключить на ${meta.name}`;
+    label.addEventListener('click', () => switchLanguageManual(code));
+    chip.appendChild(label);
+
+    if (langs.length > 1) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'lang-chip-del';
+      del.textContent = '×';
+      del.title = `Удалить ${code}`;
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextLangs = getEnabledLangs().filter((l) => l !== code);
+        if (!nextLangs.length) return;
+        const settings = loadSettings();
+        const nextVoices = { ...(settings.ttsVoices || {}) };
+        delete nextVoices[code];
+        saveSettings({ enabledLangs: nextLangs, ttsVoices: nextVoices });
+        if (normalizeLangTag(getLanguage()) === code) {
+          switchLanguageManual(nextLangs[0]);
+        } else {
+          renderLangChips();
+          renderVoiceSelect();
+        }
+        addSysMessage(`🌐 Язык ${meta.badge} (${code}) удалён из списка.`);
+      });
+      chip.appendChild(del);
+    }
+    wrap.appendChild(chip);
+  });
+}
+
+function renderVoiceSelect() {
+  const sel = document.getElementById('ttsVoiceSelect');
+  if (!sel) return;
+  const active = normalizeLangTag(getLanguage());
+  const settings = loadSettings();
+  const saved = (settings.ttsVoices && settings.ttsVoices[active]) || '';
+  const voices = getVoicesForLang(active);
+
+  sel.innerHTML = '';
+  const autoOpt = document.createElement('option');
+  autoOpt.value = '';
+  autoOpt.textContent = voices.length
+    ? `Авто (лучший локальный для ${active})`
+    : `Системный голос по умолчанию (для ${active} не найден)`;
+  sel.appendChild(autoOpt);
+
+  voices.forEach((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.voiceURI || v.name;
+    const kind = v.localService ? 'локальный' : 'сеть';
+    opt.textContent = `${v.name} [${normalizeLangTag(v.lang)}, ${kind}]`;
+    sel.appendChild(opt);
+  });
+
+  if (saved && [...sel.options].some((o) => o.value === saved)) {
+    sel.value = saved;
+  } else {
+    sel.value = '';
+  }
+}
+
 function switchLanguageManual(targetLang) {
-  const nextLang = targetLang || (getLanguage() === 'pl-PL' ? 'ru-RU' : 'pl-PL');
+  const langs = getEnabledLangs();
+  let nextLang;
+  if (targetLang) {
+    nextLang = normalizeLangTag(targetLang);
+  } else {
+    const cur = normalizeLangTag(getLanguage());
+    const idx = langs.indexOf(cur);
+    nextLang = langs[(idx + 1) % langs.length];
+  }
   setLanguage(nextLang);
   saveSettings({ lang: nextLang });
+  renderLangChips();
+  renderVoiceSelect();
   startLocalWakeListener(false);
-  addSysMessage(
-    nextLang === 'pl-PL'
-      ? '🇵🇱 Язык распознавания переключён на польский (PL).'
-      : '🇷🇺 Язык распознавания переключён на русский (RU).'
-  );
+  const meta = getLangMeta(nextLang);
+  addSysMessage(`${meta.badge} Язык переключён на ${meta.name} (${nextLang}).`);
 }
 // ==================== КОНЕЦ ЧАСТИ 1 ИЗ 7 ====================
 
@@ -134,6 +238,8 @@ function restoreSavedState() {
   }
 
   setLanguage(settings.lang || 'ru-RU');
+  renderLangChips();
+  renderVoiceSelect();
   updateCountersUI(loadCounters());
 
   const history = loadChatHistory();
@@ -351,9 +457,82 @@ if (btnSaveName && robotNameInput) {
   const btnTestSound = document.getElementById('btnTestSound');
   if (btnTestSound) {
     btnTestSound.addEventListener('click', () => {
-      speak('Проверка естественного русского голоса. A teraz test polskiego głosu!', {
+      const activeLang = normalizeLangTag(getLanguage());
+      const samples = {
+        ru: 'Проверка русского голоса. Система работает отлично!',
+        pl: 'Test polskiego głosu. System działa dobrze!',
+        en: 'English voice test. System is ready!',
+        uk: 'Перевірка українського голосу. Система працює добре!',
+        de: 'Test der deutschen Stimme. Das System ist bereit!',
+        cs: 'Test českého hlasu. Systém je připraven!',
+        sk: 'Test slovenského hlasu. Systém je pripravený!',
+        fr: 'Test de la voix française. Le système est prêt !',
+        es: 'Prueba de voz en español. ¡El sistema está listo!',
+        it: 'Test della voce italiana. Il sistema è pronto!'
+      };
+      const base = activeLang.split('-')[0];
+      const testText = samples[base] || `Voice test for ${activeLang}.`;
+      speak(testText, {
+        lang: activeLang,
         onDone: () => startLocalWakeListener(false)
       });
+    });
+  }
+
+  const ttsVoiceSelect = document.getElementById('ttsVoiceSelect');
+  if (ttsVoiceSelect) {
+    ttsVoiceSelect.addEventListener('change', () => {
+      const active = normalizeLangTag(getLanguage());
+      const settings = loadSettings();
+      const nextVoices = { ...(settings.ttsVoices || {}) };
+      if (ttsVoiceSelect.value) {
+        nextVoices[active] = ttsVoiceSelect.value;
+      } else {
+        delete nextVoices[active];
+      }
+      saveSettings({ ttsVoices: nextVoices });
+      addSysMessage(
+        ttsVoiceSelect.value
+          ? `🔊 Для ${active} выбран голос: ${ttsVoiceSelect.options[ttsVoiceSelect.selectedIndex].textContent}`
+          : `🔊 Для ${active} включён автовыбор локального голоса.`
+      );
+    });
+  }
+
+  const btnRefreshVoices = document.getElementById('btnRefreshVoices');
+  if (btnRefreshVoices) {
+    btnRefreshVoices.addEventListener('click', () => {
+      const all = refreshSynthVoices();
+      renderVoiceSelect();
+      const active = normalizeLangTag(getLanguage());
+      const matched = getVoicesForLang(active);
+      addSysMessage(`↻ Найдено голосов в системе: ${all.length} (для ${active}: ${matched.length}).`);
+    });
+  }
+
+  const btnAddLang = document.getElementById('btnAddLang');
+  const ttsAddLangSelect = document.getElementById('ttsAddLangSelect');
+  const ttsCustomLangInput = document.getElementById('ttsCustomLangInput');
+  if (btnAddLang) {
+    btnAddLang.addEventListener('click', () => {
+      const customRaw = ttsCustomLangInput ? ttsCustomLangInput.value.trim() : '';
+      const rawCode = customRaw || (ttsAddLangSelect ? ttsAddLangSelect.value : '');
+      if (!/^[a-z]{2,3}([-_][a-z0-9]{2,4})?$/i.test(rawCode)) {
+        addSysMessage('⚠️ Укажите корректный код языка (например: en-US, uk-UA, de-DE).');
+        return;
+      }
+      const code = normalizeLangTag(rawCode);
+      const langs = getEnabledLangs();
+      if (!langs.includes(code)) {
+        langs.push(code);
+        saveSettings({ enabledLangs: langs });
+      }
+      if (ttsCustomLangInput) ttsCustomLangInput.value = '';
+      switchLanguageManual(code);
+      const matched = getVoicesForLang(code);
+      if (!matched.length) {
+        addSysMessage(`ℹ️ Для ${code} голос ещё не найден в системе — скачайте его в RHVoice и нажмите «↻ Голоса».`);
+      }
     });
   }
 

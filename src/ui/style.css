@@ -409,3 +409,91 @@ input[type="text"] {
 .slider-row input {
   flex: 1;
 }
+
+.tts-panel {
+  background: #141414;
+  border: 1px solid #2e2e2e;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.tts-panel summary {
+  cursor: pointer;
+  color: #ccc;
+  font-weight: 600;
+  user-select: none;
+  padding: 2px 0;
+}
+
+.tts-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tts-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lang-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #23272f;
+  border: 1px solid #3a404c;
+  color: #ddd;
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.lang-chip.active {
+  background: #1b3a26;
+  border-color: #50fa7b;
+  color: #50fa7b;
+  font-weight: 600;
+}
+
+.lang-chip-select {
+  cursor: pointer;
+}
+
+.lang-chip-del {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1;
+  background: transparent;
+  color: #aaa;
+  border: none;
+  cursor: pointer;
+}
+
+.lang-chip-del:hover {
+  color: #ff6b6b;
+}
+
+.tts-panel select {
+  flex: 1;
+  min-width: 140px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid #444;
+  background: #111;
+  color: #fff;
+  font-size: 13px;
+}
+
+.tts-hint {
+  font-size: 11px;
+  color: #999;
+  line-height: 1.4;
+}
+
+.tts-hint a {
+  color: #8be9fd;
+}

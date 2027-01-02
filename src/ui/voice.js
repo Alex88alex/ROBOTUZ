@@ -7,6 +7,7 @@ let onCommandCallback = null;
 let onSpeakingStateChange = null;
 let onListeningStateChange = null;
 let onChatMsgCallback = null;
+let onVoicesChangedCallback = null;
 
 
 let rawAudioStream = null;
@@ -109,11 +110,12 @@ export function getLiveContextPrompt() {
   return `Текущие точные дата и время: ${dateStr}, ${timeStr}. Местоположение пользователя: Рыбник, Польша (Rybnik, Polska). ${liveWeatherTodayRu} ${liveWeatherTomorrowRu} ${liveCurrencyInfoRu}`;
 }
 
-export function setVoiceCallbacks({ onCommand, onSpeakState, onListenState, onChatMsg }) {
+export function setVoiceCallbacks({ onCommand, onSpeakState, onListenState, onChatMsg, onVoicesChanged }) {
   onCommandCallback = onCommand;
   onSpeakingStateChange = onSpeakState;
   onListeningStateChange = onListenState;
   onChatMsgCallback = onChatMsg;
+  onVoicesChangedCallback = onVoicesChanged || null;
 }
 
 function notifyListening(state) {
@@ -140,23 +142,76 @@ export function setWhisperGainValue(val) {
 }
 // ==================== КОНЕЦ ЧАСТИ 1 ИЗ 6 ====================
 // ==================== ФАЙЛ voice.js (ЧАСТЬ 2 ИЗ 6) ====================
+const LANG_LABELS = {
+  ru: { flag: '🇷🇺', short: 'RU', name: 'Русский' },
+  pl: { flag: '🇵🇱', short: 'PL', name: 'Polski' },
+  en: { flag: '🇬🇧', short: 'EN', name: 'English' },
+  uk: { flag: '🇺🇦', short: 'UK', name: 'Українська' },
+  de: { flag: '🇩🇪', short: 'DE', name: 'Deutsch' },
+  fr: { flag: '🇫🇷', short: 'FR', name: 'Français' },
+  es: { flag: '🇪🇸', short: 'ES', name: 'Español' },
+  it: { flag: '🇮🇹', short: 'IT', name: 'Italiano' },
+  cs: { flag: '🇨🇿', short: 'CS', name: 'Čeština' },
+  sk: { flag: '🇸🇰', short: 'SK', name: 'Slovenčina' },
+  tr: { flag: '🇹🇷', short: 'TR', name: 'Türkçe' },
+  pt: { flag: '🇵🇹', short: 'PT', name: 'Português' },
+  hr: { flag: '🇭🇷', short: 'HR', name: 'Hrvatski' },
+  sr: { flag: '🇷🇸', short: 'SR', name: 'Srpski' },
+  sq: { flag: '🇦🇱', short: 'SQ', name: 'Shqip' },
+  mk: { flag: '🇲🇰', short: 'MK', name: 'Македонски' },
+  tt: { flag: '🌐', short: 'TT', name: 'Татарский' },
+  ky: { flag: '🇰🇬', short: 'KY', name: 'Кыргызча' },
+  uz: { flag: '🇺🇿', short: 'UZ', name: 'Oʻzbekcha' },
+  eo: { flag: '🌐', short: 'EO', name: 'Esperanto' }
+};
+
+export function normalizeLangTag(tag) {
+  const cleaned = String(tag || '').trim().replace(/_/g, '-');
+  if (!cleaned) return 'ru-RU';
+  const parts = cleaned.split('-').filter(Boolean);
+  if (parts.length === 1) return parts[0].toLowerCase();
+  return `${parts[0].toLowerCase()}-${parts[1].toUpperCase()}`;
+}
+
+export function getLangMeta(tag) {
+  const norm = normalizeLangTag(tag);
+  const base = norm.split('-')[0].toLowerCase();
+  const known = LANG_LABELS[base];
+  if (known) {
+    return { code: norm, flag: known.flag, short: known.short, name: known.name, badge: `${known.flag} ${known.short}` };
+  }
+  const short = base.toUpperCase().slice(0, 3) || '??';
+  return { code: norm, flag: '🌐', short, name: norm, badge: `🌐 ${short}` };
+}
+
 export function detectLanguage(text) {
   if (!text) return currentLang;
+  const hasUkrainianChars = /[іїєґІЇЄҐ]/.test(text);
+  if (hasUkrainianChars) return 'uk-UA';
   const hasPolishChars = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(text);
   const hasCyrillic = /[а-яА-ЯёЁ]/.test(text);
-  if (hasPolishChars || (!hasCyrillic && /[a-zA-Z]/.test(text))) {
+  if (hasPolishChars) return 'pl-PL';
+  if (hasCyrillic) return currentLang.startsWith('uk') ? 'uk-UA' : 'ru-RU';
+  if (/[a-zA-Z]/.test(text)) {
+    const curBase = currentLang.split('-')[0];
+    if (!['ru', 'uk', 'tt', 'ky', 'mk'].includes(curBase)) {
+      return currentLang;
+    }
     return 'pl-PL';
   }
-  return 'ru-RU';
+  return currentLang;
 }
 
 export function setLanguage(lang) {
-  currentLang = lang === 'pl-PL' ? 'pl-PL' : 'ru-RU';
-  const label = currentLang === 'pl-PL' ? '🇵🇱 PL' : '🇷🇺 RU';
+  currentLang = normalizeLangTag(lang);
+  const meta = getLangMeta(currentLang);
   const hudLang = document.getElementById('hudLangBadge');
   const faceLang = document.getElementById('faceHudLang');
-  if (hudLang) hudLang.textContent = label;
-  if (faceLang) faceLang.textContent = label;
+  if (hudLang) hudLang.textContent = meta.badge;
+  if (faceLang) faceLang.textContent = meta.badge;
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('robot-lang-changed', { detail: { lang: currentLang } }));
+  }
 }
 
 export function getLanguage() {
@@ -182,21 +237,60 @@ function playBeep(freq = 880, dur = 0.12) {
 }
 
 let availableVoices = [];
-function loadSynthVoices() {
+export function refreshSynthVoices() {
   if ('speechSynthesis' in window) {
     availableVoices = window.speechSynthesis.getVoices() || [];
+    if (onVoicesChangedCallback) onVoicesChangedCallback(availableVoices);
   }
+  return availableVoices;
+}
+function loadSynthVoices() {
+  refreshSynthVoices();
 }
 loadSynthVoices();
 if ('speechSynthesis' in window && window.speechSynthesis.onvoiceschanged !== undefined) {
   window.speechSynthesis.onvoiceschanged = loadSynthVoices;
 }
 
+export function getVoicesForLang(langCode) {
+  if (!availableVoices.length) loadSynthVoices();
+  const prefix = normalizeLangTag(langCode).split('-')[0].toLowerCase();
+  return availableVoices
+    .filter((v) => normalizeLangTag(v.lang).split('-')[0].toLowerCase() === prefix)
+    .sort((a, b) => {
+      if (Boolean(a.localService) !== Boolean(b.localService)) {
+        return a.localService ? -1 : 1;
+      }
+      return (a.name || '').localeCompare(b.name || '');
+    });
+}
+
+export function getDetectedLangCodes() {
+  if (!availableVoices.length) loadSynthVoices();
+  const seen = new Set();
+  availableVoices.forEach((v) => {
+    const norm = normalizeLangTag(v.lang);
+    if (norm) seen.add(norm);
+  });
+  return [...seen].sort();
+}
+
 function pickBestVoice(langCode) {
   if (!availableVoices.length) loadSynthVoices();
-  const prefix = langCode.slice(0, 2).toLowerCase();
-  const langVoices = availableVoices.filter((v) => (v.lang || '').toLowerCase().startsWith(prefix));
+  const norm = normalizeLangTag(langCode);
+  const langVoices = getVoicesForLang(norm);
   if (!langVoices.length) return null;
+
+  const settings = loadSettings();
+  const savedChoice = settings.ttsVoices && (settings.ttsVoices[norm] || settings.ttsVoices[norm.split('-')[0]]);
+  if (savedChoice) {
+    const exact = langVoices.find((v) => v.voiceURI === savedChoice || v.name === savedChoice);
+    if (exact) return exact;
+  }
+
+  // Предпочитаем локальный офлайн-движок (например, RHVoice)
+  const localVoice = langVoices.find((v) => v.localService && !/samsung/i.test(v.name)) || langVoices.find((v) => v.localService);
+  if (localVoice) return localVoice;
 
   const googleVoice =
     langVoices.find((v) => /google/i.test(v.name) && /natural|online|network|русский|polski/i.test(v.name)) ||
@@ -248,7 +342,7 @@ function speakFallbackSystem(speechReadyText, detectedLang, finish) {
   utterance.pitch = 1.02;
 
   let actualStartTime = null;
-  const minExpectedDuration = Math.max(1800, speechReadyText.length * 95 + 600);
+  const minExpectedDuration = Math.max(800, speechReadyText.length * 55 + 250);
   const maxSafetyDuration = Math.max(6500, speechReadyText.length * 180 + 1500);
 
   let completed = false;
@@ -257,7 +351,7 @@ function speakFallbackSystem(speechReadyText, detectedLang, finish) {
     completed = true;
     clearTimeout(safetyTimer);
     currentUtterance = null;
-    setTimeout(finish, 1100);
+    setTimeout(finish, 450);
   };
 
   const safetyTimer = setTimeout(completeSpeech, maxSafetyDuration);
@@ -400,7 +494,8 @@ export async function speak(text, options = {}) {
 
   isSpeaking = true;
   if (onSpeakingStateChange) onSpeakingStateChange(true);
-  setAiBadge(detectedLang === 'pl-PL' ? '🔊 Mówię (PL)...' : '🔊 Говорю (RU)...', '#50fa7b');
+  const meta = getLangMeta(detectedLang);
+  setAiBadge(detectedLang.startsWith('pl') ? '🔊 Mówię (PL)...' : `🔊 Говорю (${meta.short})...`, '#50fa7b');
 
   return new Promise(async (resolve) => {
     let finished = false;
