@@ -30,7 +30,7 @@ let wakeProbeCooldownUntil = 0;
 let speechRecWorking = false;
 
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-const SPEECH_PAUSE_MS = 2200;
+const SPEECH_PAUSE_MS = 1200;
 let wakeRec = null;
 let wakeRecActive = false;
 let wakePhraseTimer = null;

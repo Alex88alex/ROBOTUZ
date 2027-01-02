@@ -117,15 +117,15 @@ const VOICE_LANG_SWITCH_RULES = [
   {
     code: 'pl-PL',
     base: 'pl',
-    targetPatterns: ['на польский', 'na polski', 'to polish', 'in polish', 'по-польски', 'po polsku', 'język polski', 'польский язык'],
+    targetPatterns: ['на польский', 'включи польский', 'включи польский язык', 'na polski', 'to polish', 'in polish', 'по-польски', 'po polsku', 'język polski', 'польский язык', 'włącz polski', 'wlacz polski', 'włącz język polski', 'wlacz jezyk polski'],
     keywords: ['польск', 'polsku', 'polski', 'polish'],
     reply: 'Przełączam na język polski. Słucham cię!'
   },
   {
     code: 'ru-RU',
     base: 'ru',
-    targetPatterns: ['на русский', 'на російську', 'na rosyjski', 'to russian', 'in russian', 'по-русски', 'по-російськи', 'po rosyjsku', 'język rosyjski', 'русский язык', 'російська мова'],
-    keywords: ['русск', 'російськ', 'rosyjsk', 'russian'],
+    targetPatterns: ['на русский', 'включи русский', 'включи русский язык', 'на російську', 'na rosyjski', 'to russian', 'in russian', 'по-русски', 'по-російськи', 'po rosyjsku', 'język rosyjski', 'русский язык', 'російська мова', 'włącz rosyjski', 'wlacz rosyjski', 'włącz język rosyjski', 'wlacz jezyk rosyjski', 'влунчь росийску', 'влунчь русский'],
+    keywords: ['русск', 'російськ', 'росийск', 'rosyjsk', 'russian'],
     reply: 'Переключаю на русский язык. Слушаю тебя!'
   },
   {
@@ -226,7 +226,9 @@ function matchLangRule(clean) {
   const hasSwitchVerb = startsWithAny(clean, [
     'переключи', 'переключись', 'переключите', 'переключить', 'переключай',
     'перемкни', 'смени язык', 'сменить язык', 'зміни мову', 'поменяй язык',
-    'перейди', 'говори', 'przełącz', 'zmień język', 'mów', 'switch', 'change language', 'speak'
+    'перейди', 'говори', 'включи', 'включить', 'включите', 'включай',
+    'włącz', 'wlacz', 'влунчь', 'влунч', 'przełącz', 'przelacz',
+    'zmień język', 'zmien jezyk', 'mów', 'switch', 'change language', 'speak'
   ]);
   const isShortLangOnly = clean.split(/\s+/).length <= 2;
 
@@ -284,8 +286,10 @@ export function processLocalCommand(rawText, executeActions = true) {
 
   // Определяем язык фразы для ответа
   const hasPlLetters = /[ąćęłńóśźż]/.test(clean);
+  const hasPolishTimerWords = /\b(?:minutnik|ustaw|wlacz|nastaw|uruchom|zrob)\b/.test(clean);
   const hasRuLetters = /[а-яё]/.test(clean);
-  const isPl = currentLang === 'pl-PL' || hasPlLetters || (!hasRuLetters && /[a-z]/.test(clean));
+  const isPl = currentLang === 'pl-PL' || hasPlLetters || hasPolishTimerWords ||
+    (!hasRuLetters && /[a-z]/.test(clean));
   const replyLang = isPl ? 'pl-PL' : 'ru-RU';
 
   const timerCancel = startsWithAny(clean, [
@@ -325,9 +329,14 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
 
   if (startsWithAny(clean, [
-    'таймер', 'поставь таймер', 'сделай таймер', 'запусти таймер', 'установи таймер',
-    'timer', 'set timer', 'start timer', 'минутник', 'поставь минутник',
-    'сделай минутник', 'запусти минутник', 'ustaw timer', 'ustaw minutnik'
+    'таймер', 'поставь таймер', 'включи таймер', 'сделай таймер', 'запусти таймер',
+    'установи таймер', 'минутник', 'поставь минутник', 'включи минутник',
+    'сделай минутник', 'запусти минутник', 'установи минутник',
+    'timer', 'set timer', 'start timer', 'turn on timer',
+    'ustaw timer', 'ustaw minutnik', 'włącz timer', 'włącz minutnik',
+    'wlacz timer', 'wlacz minutnik', 'nastaw timer', 'nastaw minutnik',
+    'uruchom timer', 'uruchom minutnik', 'zrób timer', 'zrób minutnik',
+    'zrob timer', 'zrob minutnik'
   ])) {
     const durationMs = parseTimerDuration(clean);
     if (durationMs === null) {
