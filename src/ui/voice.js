@@ -37,13 +37,6 @@ let latestFullHeard = '';
 let currentTtsAudio = null;
 let currentUtterance = null;
 
-const LOCAL_GREETINGS = [
-  'Привет! Я на связи, слушаю тебя.',
-  'Привет! Чем могу помочь?',
-  'Я здесь! Задавай свой вопрос.',
-  'Привет-привет! Слушаю внимательно.'
-];
-
 let liveWeatherTodayRu = 'Погода в Рыбнике загружается...';
 let liveWeatherTomorrowRu = 'Прогноз на завтра загружается...';
 let liveCurrencyInfoRu = '';
@@ -753,9 +746,7 @@ function triggerLocalWakeResponse(heardText) {
     currentLang === 'pl-PL' ||
     (/cześć|hej|robot/i.test(heardText || '') && !/[а-яА-ЯёЁ]/.test(heardText || ''));
 
-  const greeting = isPolishWake
-    ? 'Cześć! Słucham cię uważnie.'
-    : LOCAL_GREETINGS[Math.floor(Math.random() * LOCAL_GREETINGS.length)];
+  const greeting = isPolishWake ? 'Cześć' : 'Привет';
 
   logChat('bot', greeting);
   inDialogMode = true;
