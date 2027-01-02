@@ -17,7 +17,9 @@ const DEFAULT_SETTINGS = {
   noiseThresh: 16,
   geminiTts: false,
   whisperMode: false,
-  lang: 'ru-RU'
+  lang: 'ru-RU',
+  enabledLangs: ['ru-RU', 'pl-PL'],
+  ttsVoices: {}
 };
 
 

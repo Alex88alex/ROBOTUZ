@@ -122,6 +122,42 @@
       </label>
     </div>
 
+    <details class="tts-panel" id="ttsPanel">
+      <summary>🌐 Языки и голоса (RHVoice / системный TTS)</summary>
+      <div class="tts-panel-body">
+        <div class="tts-chips" id="ttsLangChips"></div>
+        <div class="ai-row controls-wrap">
+          <select id="ttsVoiceSelect" title="Выбрать голос для активного языка"></select>
+          <button id="btnRefreshVoices" class="btn-small btn-gray" title="Обновить список установленных голосов">↻ Голоса</button>
+        </div>
+        <div class="ai-row controls-wrap">
+          <select id="ttsAddLangSelect" title="Добавить язык">
+            <option value="en-US">🇬🇧 English (en-US)</option>
+            <option value="uk-UA">🇺🇦 Українська (uk-UA)</option>
+            <option value="de-DE">🇩🇪 Deutsch (de-DE)</option>
+            <option value="cs-CZ">🇨🇿 Čeština (cs-CZ)</option>
+            <option value="sk-SK">🇸🇰 Slovenčina (sk-SK)</option>
+            <option value="fr-FR">🇫🇷 Français (fr-FR)</option>
+            <option value="es-ES">🇪🇸 Español (es-ES)</option>
+            <option value="it-IT">🇮🇹 Italiano (it-IT)</option>
+            <option value="tr-TR">🇹🇷 Türkçe (tr-TR)</option>
+            <option value="pt-BR">🇵🇹 Português (pt-BR)</option>
+            <option value="hr-HR">🇭🇷 Hrvatski (hr-HR)</option>
+            <option value="eo">🌐 Esperanto (eo)</option>
+          </select>
+          <input type="text" id="ttsCustomLangInput" placeholder="Свой код (напр. ky-KG)" style="max-width: 155px;">
+          <button id="btnAddLang" class="btn-small btn-green">+ Добавить</button>
+        </div>
+        <div class="tts-hint">
+          Чтобы добавить новый голос: установите
+          <a href="https://play.google.com/store/apps/details?id=com.github.olga_yakovleva.rhvoice.android" target="_blank" rel="noopener">RHVoice (Google Play)</a>
+          или
+          <a href="https://f-droid.org/packages/com.github.olga_yakovleva.rhvoice.android/" target="_blank" rel="noopener">F-Droid</a>,
+          скачайте нужный язык внутри RHVoice, выберите RHVoice в настройках Android и нажмите «↻ Голоса».
+        </div>
+      </div>
+    </details>
+
     <div id="aiChatLog">
       <div class="msg-sys">Скажите «Робот» для начала диалога или «Робот, ищи» для поиска. Вместо писка робот теперь отвечает вслух.</div>
     </div>

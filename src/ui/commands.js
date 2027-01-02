@@ -2,42 +2,178 @@
 // commands.js — Единый центр локальных голосовых команд (RU / PL)
 
 import { executeRobotCommand } from './vision.js';
-import { getLiveWeatherAndCurrency, setLanguage, getLanguage,   
-   closeVoiceDialog
-      } from './voice.js';
-import { saveSettings } from './storage.js';
+import { getLiveWeatherAndCurrency, setLanguage, getLanguage, normalizeLangTag, getLangMeta, closeVoiceDialog } from './voice.js';
+import { loadSettings, saveSettings } from './storage.js';
 
 function hasAny(text, keywords) {
   return keywords.some((kw) => text.includes(kw));
 }
 
+const VOICE_LANG_SWITCH_RULES = [
+  {
+    code: 'pl-PL',
+    base: 'pl',
+    targetPatterns: ['на польский', 'na polski', 'to polish', 'in polish', 'по-польски', 'po polsku', 'język polski', 'польский язык'],
+    keywords: ['польск', 'polsku', 'polski', 'polish'],
+    reply: 'Przełączam na język polski. Słucham cię!'
+  },
+  {
+    code: 'ru-RU',
+    base: 'ru',
+    targetPatterns: ['на русский', 'на російську', 'na rosyjski', 'to russian', 'in russian', 'по-русски', 'по-російськи', 'po rosyjsku', 'język rosyjski', 'русский язык', 'російська мова'],
+    keywords: ['русск', 'російськ', 'rosyjsk', 'russian'],
+    reply: 'Переключаю на русский язык. Слушаю тебя!'
+  },
+  {
+    code: 'en-US',
+    base: 'en',
+    targetPatterns: ['на английский', 'на англійську', 'na angielski', 'to english', 'in english', 'по-английски', 'по-англійськи', 'po angielsku', 'język angielski', 'английский язык', 'англійська мова'],
+    keywords: ['английск', 'англійськ', 'angielsk', 'english'],
+    reply: 'Switching to English. I am listening!'
+  },
+  {
+    code: 'uk-UA',
+    base: 'uk',
+    targetPatterns: ['на украинский', 'на українську', 'na ukraiński', 'to ukrainian', 'in ukrainian', 'по-украински', 'українською', 'po ukraińsku', 'język ukraiński', 'украинский язык', 'українська мова'],
+    keywords: ['украинск', 'українськ', 'ukraińsk', 'ukrainian'],
+    reply: 'Перемикаю на українську мову. Слухаю тебе!'
+  },
+  {
+    code: 'de-DE',
+    base: 'de',
+    targetPatterns: ['на немецкий', 'na niemiecki', 'to german', 'in german', 'по-немецки', 'po niemiecku', 'auf deutsch', 'немецкий язык'],
+    keywords: ['немецк', 'niemieck', 'german', 'deutsch'],
+    reply: 'Ich wechsle auf Deutsch. Ich höre zu!'
+  },
+  {
+    code: 'cs-CZ',
+    base: 'cs',
+    targetPatterns: ['на чешский', 'na czeski', 'to czech', 'in czech', 'по-чешски', 'po czesku', 'česky', 'чешский язык'],
+    keywords: ['чешск', 'czesk', 'czech', 'česk'],
+    reply: 'Přepínám na češtinu. Poslouchám tě!'
+  },
+  {
+    code: 'sk-SK',
+    base: 'sk',
+    targetPatterns: ['на словацкий', 'na słowacki', 'to slovak', 'in slovak', 'по-словацки', 'po słowacku', 'словацкий язык'],
+    keywords: ['словацк', 'słowack', 'slovak', 'slovenčin'],
+    reply: 'Prepínam na slovenčinu. Počúvam ťa!'
+  },
+  {
+    code: 'fr-FR',
+    base: 'fr',
+    targetPatterns: ['на французский', 'na francuski', 'to french', 'in french', 'по-французски', 'po francusku', 'французский язык'],
+    keywords: ['французск', 'francusk', 'french', 'français'],
+    reply: 'Je passe au français. Je vous écoute !'
+  },
+  {
+    code: 'es-ES',
+    base: 'es',
+    targetPatterns: ['на испанский', 'na hiszpański', 'to spanish', 'in spanish', 'по-испански', 'po hiszpańsku', 'испанский язык'],
+    keywords: ['испанск', 'hiszpańsk', 'spanish', 'español'],
+    reply: 'Cambio a español. ¡Te escucho!'
+  },
+  {
+    code: 'it-IT',
+    base: 'it',
+    targetPatterns: ['на итальянский', 'na włoski', 'to italian', 'in italian', 'по-итальянски', 'po włosku', 'итальянский язык'],
+    keywords: ['итальянск', 'włosk', 'italian', 'italiano'],
+    reply: 'Passo all’italiano. Ti ascolto!'
+  },
+  {
+    code: 'tr-TR',
+    base: 'tr',
+    targetPatterns: ['на турецкий', 'na turecki', 'to turkish', 'in turkish', 'по-турецки', 'po turecku', 'турецкий язык'],
+    keywords: ['турецк', 'tureck', 'turkish', 'türkçe'],
+    reply: 'Türkçeye geçiyorum. Seni dinliyorum!'
+  },
+  {
+    code: 'pt-BR',
+    base: 'pt',
+    targetPatterns: ['на португальский', 'na portugalski', 'to portuguese', 'in portuguese', 'по-португальски', 'po portugalsku', 'португальский язык'],
+    keywords: ['португальск', 'portugalsk', 'portuguese'],
+    reply: 'Mudando para português. Estou ouvindo!'
+  },
+  {
+    code: 'hr-HR',
+    base: 'hr',
+    targetPatterns: ['на хорватский', 'na chorwacki', 'to croatian', 'in croatian', 'по-хорватски', 'po chorwacku', 'хорватский язык'],
+    keywords: ['хорватск', 'chorwack', 'croatian', 'hrvatski'],
+    reply: 'Prebacujem na hrvatski. Slušam te!'
+  },
+  {
+    code: 'eo',
+    base: 'eo',
+    targetPatterns: ['на эсперанто', 'to esperanto', 'in esperanto', 'по-эсперанто'],
+    keywords: ['эсперанто', 'esperanto'],
+    reply: 'Mi ŝaltas al Esperanto. Mi aŭskultas vin!'
+  }
+];
+
+function matchLangRule(clean) {
+  // 1. Сначала ищем явную цель переключения (важно для фраз «с польского на русский»)
+  for (const rule of VOICE_LANG_SWITCH_RULES) {
+    if (hasAny(clean, rule.targetPatterns)) {
+      return rule;
+    }
+  }
+
+  // 2. Если есть глагол переключения или короткая фраза только с названием языка
+  const hasSwitchVerb = hasAny(clean, [
+    'переключ', 'перемикн', 'смени язык', 'сменить язык', 'зміни мову', 'поменяй язык',
+    'перейди', 'говори', 'przełącz', 'zmień język', 'mów', 'switch', 'change language', 'speak'
+  ]);
+  const isShortLangOnly = clean.split(/\s+/).length <= 2;
+
+  if (hasSwitchVerb || isShortLangOnly) {
+    for (const rule of VOICE_LANG_SWITCH_RULES) {
+      if (hasAny(clean, rule.keywords)) {
+        return rule;
+      }
+    }
+  }
+  return null;
+}
+
 export function processLocalCommand(rawText, executeActions = true) {
   if (!rawText) return null;
   const clean = rawText.toLowerCase().trim();
-  const currentLang = getLanguage();
+  const currentLang = normalizeLangTag(getLanguage());
 
-  // 1. Смена языка распознавания
-  if (hasAny(clean, ['польск', 'по-польски', 'на польский', 'po polsku', 'na polski'])) {
-    if (executeActions) {
-      setLanguage('pl-PL');
-      saveSettings({ lang: 'pl-PL' });
+  // 1. Смена языка (работает для всех добавленных в настройках языков)
+  const langRule = matchLangRule(clean);
+  if (langRule) {
+    const settings = loadSettings();
+    const enabledLangs = Array.isArray(settings.enabledLangs) && settings.enabledLangs.length
+      ? settings.enabledLangs.map(normalizeLangTag)
+      : ['ru-RU', 'pl-PL'];
+    const targetCode = enabledLangs.find((code) => code.split('-')[0].toLowerCase() === langRule.base);
+
+    if (targetCode) {
+      if (executeActions) {
+        setLanguage(targetCode);
+        saveSettings({ lang: targetCode });
+      }
+      return {
+        handled: true,
+        lang: targetCode,
+        reply: langRule.reply
+      };
     }
+
+    const meta = getLangMeta(langRule.code);
+    const curBase = currentLang.split('-')[0];
+    const notAddedMsg = curBase === 'pl'
+      ? `Język ${meta.name} nie jest jeszcze dodany. Dodaj go w sekcji Języki i głosy.`
+      : curBase === 'uk'
+        ? `Мова ${meta.name} ще не додана. Додайте її в розділі «Языки и голоса».`
+        : curBase === 'en'
+          ? `${meta.name} is not added yet. Add it in the Languages and Voices section.`
+          : `Язык ${meta.name} ещё не добавлен. Добавьте его в разделе «Языки и голоса».`;
     return {
       handled: true,
-      lang: 'pl-PL',
-      reply: 'Przełączam na język polski. Słucham cię!'
-    };
-  }
-
-  if (hasAny(clean, ['rosyjsk', 'po rosyjsku', 'na rosyjski', 'по-русски', 'на русский', 'русский язык'])) {
-    if (executeActions) {
-      setLanguage('ru-RU');
-      saveSettings({ lang: 'ru-RU' });
-    }
-    return {
-      handled: true,
-      lang: 'ru-RU',
-      reply: 'Переключаю на русский язык. Слушаю тебя!'
+      lang: currentLang,
+      reply: notAddedMsg
     };
   }
 
