@@ -657,15 +657,13 @@ function isWakeWord(rawHeard) {
   if (wakeList.some((w) => clean === w || clean.startsWith(`${w} `))) return true;
 
   const firstWord = clean.split(' ')[0];
-  for (const w of wakeList) {
-    if (w.includes(' ')) continue;
+  return wakeList.some((w) => {
+    if (w.includes(' ')) return false;
     const maxDist = w.length >= 6 ? 2 : w.length >= 4 ? 1 : 0;
-    if (maxDist === 0) continue;
-    if (Math.abs(firstWord.length - w.length) <= maxDist && levenshtein(firstWord, w) <= maxDist) {
-      return true;
-    }
-  }
-  return false;
+    return maxDist > 0 &&
+      Math.abs(firstWord.length - w.length) <= maxDist &&
+      levenshtein(firstWord, w) <= maxDist;
+  });
 }
 
 function stripWakeWord(text) {
