@@ -33,6 +33,8 @@ const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 let wakeRec = null;
 let wakeRecActive = false;
 let wakePhraseTimer = null;
+let wakeRestartTimer = null;
+let wakeRestartDelay = 180;
 let pendingWakeBase = '';
 let latestFullHeard = '';
 let currentTtsAudio = null;
@@ -679,6 +681,10 @@ function stopLocalWakeListener() {
     clearTimeout(wakePhraseTimer);
     wakePhraseTimer = null;
   }
+  if (wakeRestartTimer) {
+    clearTimeout(wakeRestartTimer);
+    wakeRestartTimer = null;
+  }
   if (wakeRec) {
     try {
       wakeRec.onend = null;
@@ -689,8 +695,13 @@ function stopLocalWakeListener() {
 }
 // ==================== КОНЕЦ ЧАСТИ 3 ИЗ 6 ====================
 // ==================== ФАЙЛ voice.js (ЧАСТЬ 4 ИЗ 6) ====================
-export function startLocalWakeListener(preservePending = false) {
+export function startLocalWakeListener(preservePending = false, retry = false) {
   if (!isRunning || inDialogMode || isRecording || isSpeaking || isThinking) return;
+  if (wakeRestartTimer) {
+    clearTimeout(wakeRestartTimer);
+    wakeRestartTimer = null;
+  }
+  if (!retry) wakeRestartDelay = 180;
 
   const settings = loadSettings();
   const bgWhisperEnabled = Boolean(settings.whisperMode);
@@ -735,6 +746,7 @@ export function startLocalWakeListener(preservePending = false) {
 
     wakeRec.onresult = (event) => {
       speechRecWorking = true;
+      wakeRestartDelay = 180;
       if (inDialogMode || isRecording || isSpeaking || isThinking) return;
 
       let currentSessionText = '';
@@ -780,23 +792,42 @@ export function startLocalWakeListener(preservePending = false) {
     };
 
     wakeRec.onerror = (e) => {
-      if (e.error !== 'no-speech' && e.error !== 'aborted') {
-        logChat('sys', 'Микрофон (локально): ' + e.error);
+      if (e.error === 'aborted' || e.error === 'no-speech') return;
+
+      const fatalErrors = ['audio-capture', 'language-not-supported', 'not-allowed', 'service-not-allowed'];
+      if (fatalErrors.includes(e.error)) {
+        wakeRecActive = false;
+        if (wakeRestartTimer) {
+          clearTimeout(wakeRestartTimer);
+          wakeRestartTimer = null;
+        }
+        logChat('sys', `Локальное распознавание остановлено: ${e.error}`);
+        setAiBadge(`⚠️ Распознавание речи недоступно: ${e.error}`, '#f55');
+        return;
       }
+
+      logChat('sys', 'Микрофон (локально): ' + e.error);
+      wakeRestartDelay = Math.min(wakeRestartDelay * 2, 5000);
     };
 
     wakeRec.onend = () => {
       if (wakeRecActive && !inDialogMode && !isRecording && !isSpeaking && !isThinking) {
-        setTimeout(() => {
+        wakeRestartTimer = setTimeout(() => {
+          wakeRestartTimer = null;
           if (wakeRecActive && !inDialogMode && !isRecording && !isSpeaking && !isThinking) {
-            startLocalWakeListener(!!pendingWakeBase);
+            startLocalWakeListener(!!pendingWakeBase, true);
           }
-        }, 180);
+        }, wakeRestartDelay);
       }
     };
 
     wakeRec.start();
-  } catch (e) {}
+  } catch (e) {
+    wakeRecActive = false;
+    wakeRec = null;
+    logChat('sys', `Не удалось запустить распознавание речи: ${e.message}`);
+    setAiBadge('⚠️ Не удалось запустить распознавание речи', '#f55');
+  }
 }
 
 function finalizeWakeCommand(phrase) {
