@@ -9,6 +9,15 @@ function hasAny(text, keywords) {
   return keywords.some((kw) => text.includes(kw));
 }
 
+function startsWithAny(text, keywords) {
+  const phrase = text.trim();
+  return keywords.some((keyword) => {
+    if (!phrase.startsWith(keyword)) return false;
+    const nextChar = phrase[keyword.length];
+    return nextChar === undefined || /[\s,.!?;:]/.test(nextChar);
+  });
+}
+
 let localTimer = null;
 let awaitingTimerDuration = false;
 
@@ -91,6 +100,17 @@ function startLocalTimer(durationMs, lang) {
   }, durationMs);
   return replaced;
 }
+
+const LOCAL_ENVIRONMENT_PREFIXES = [
+  'погода', 'погод', 'какая погода', 'какая завтра погода', 'погода завтра',
+  'температура', 'температур', 'на улице', 'курс', 'доллар', 'евро', 'злоты',
+  'валюта', 'сколько времени', 'сколько сейчас времени', 'сколько сейчас',
+  'который час', 'время', 'какое сегодня число', 'какая сегодня дата',
+  'дата', 'число', 'weather', 'temperature', 'exchange rate', 'what time',
+  'what is the weather', 'what date', 'pogoda', 'temperatura', 'kurs',
+  'czas', 'która godzina', 'jaka pogoda', 'jaka pogoda jutro', 'jaka temperatura',
+  'jaki kurs', 'jaka data', 'która jest godzina'
+];
 
 const VOICE_LANG_SWITCH_RULES = [
   {
@@ -196,14 +216,15 @@ const VOICE_LANG_SWITCH_RULES = [
 function matchLangRule(clean) {
   // 1. Сначала ищем явную цель переключения (важно для фраз «с польского на русский»)
   for (const rule of VOICE_LANG_SWITCH_RULES) {
-    if (hasAny(clean, rule.targetPatterns)) {
+    if (startsWithAny(clean, rule.targetPatterns)) {
       return rule;
     }
   }
 
   // 2. Если есть глагол переключения или короткая фраза только с названием языка
-  const hasSwitchVerb = hasAny(clean, [
-    'переключ', 'перемикн', 'смени язык', 'сменить язык', 'зміни мову', 'поменяй язык',
+  const hasSwitchVerb = startsWithAny(clean, [
+    'переключи', 'переключись', 'переключите', 'переключить', 'переключай',
+    'перемкни', 'смени язык', 'сменить язык', 'зміни мову', 'поменяй язык',
     'перейди', 'говори', 'przełącz', 'zmień język', 'mów', 'switch', 'change language', 'speak'
   ]);
   const isShortLangOnly = clean.split(/\s+/).length <= 2;
@@ -266,7 +287,7 @@ export function processLocalCommand(rawText, executeActions = true) {
   const isPl = currentLang === 'pl-PL' || hasPlLetters || (!hasRuLetters && /[a-z]/.test(clean));
   const replyLang = isPl ? 'pl-PL' : 'ru-RU';
 
-  const timerCancel = hasAny(clean, [
+  const timerCancel = startsWithAny(clean, [
     'отмени таймер', 'останови таймер', 'сбрось таймер',
     'anuluj timer', 'zatrzymaj timer', 'anuluj minutnik', 'zatrzymaj minutnik'
   ]);
@@ -302,7 +323,11 @@ export function processLocalCommand(rawText, executeActions = true) {
     if (executeActions) awaitingTimerDuration = false;
   }
 
-  if (hasAny(clean, ['таймер', 'timer', 'минутник'])) {
+  if (startsWithAny(clean, [
+    'таймер', 'поставь таймер', 'сделай таймер', 'запусти таймер', 'установи таймер',
+    'timer', 'set timer', 'start timer', 'минутник', 'поставь минутник',
+    'сделай минутник', 'запусти минутник', 'ustaw timer', 'ustaw minutnik'
+  ])) {
     const durationMs = parseTimerDuration(clean);
     if (durationMs === null) {
       if (executeActions) awaitingTimerDuration = true;
@@ -327,7 +352,7 @@ export function processLocalCommand(rawText, executeActions = true) {
     };
   }
   
-  if (hasAny(clean, [
+  if (startsWithAny(clean, [
     'пока', 'до свидания', 'разговор закончен', 'хватит', 'всё хватит',
     'все хватит', 'отстань', 'отбой', 'замолчи', 'спасибо всё', 'спасибо все',
     'do widzenia', 'na razie', 'koniec', 'wystarczy', 'przestań', 'pa pa'
@@ -341,7 +366,7 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
 
   // 2. Полная остановка
-  if (hasAny(clean, ['стоп', 'стой', 'замри', 'остановись', 'не двигайся', 'stop', 'stój', 'zatrzymaj', 'nie ruszaj'])) {
+  if (startsWithAny(clean, ['стоп', 'стой', 'замри', 'остановись', 'не двигайся', 'stop', 'stój', 'zatrzymaj', 'nie ruszaj'])) {
     if (executeActions) executeRobotCommand('stop');
     return {
       handled: true,
@@ -351,7 +376,7 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
 
   // 3. Поворот влево / вправо
-  if (hasAny(clean, ['влево', 'налево', 'в лево', 'w lewo', 'skręć w lewo'])) {
+  if (startsWithAny(clean, ['влево', 'налево', 'в лево', 'w lewo', 'skręć w lewo'])) {
     if (executeActions) executeRobotCommand('turn_left');
     return {
       handled: true,
@@ -360,7 +385,7 @@ export function processLocalCommand(rawText, executeActions = true) {
     };
   }
 
-  if (hasAny(clean, ['вправо', 'направо', 'в право', 'w prawo', 'skręć w prawo'])) {
+  if (startsWithAny(clean, ['вправо', 'направо', 'в право', 'w prawo', 'skręć w prawo'])) {
     if (executeActions) executeRobotCommand('turn_right');
     return {
       handled: true,
@@ -370,7 +395,7 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
   
     // 3.1. Прямое движение вперёд / назад
-  if (hasAny(clean, ['вперёд', 'вперед', 'поехали', 'едь', 'do przodu', 'jedź'])) {
+  if (startsWithAny(clean, ['вперёд', 'вперед', 'поехали', 'едь', 'do przodu', 'jedź'])) {
     if (executeActions) executeRobotCommand('forward');
     return {
       handled: true,
@@ -379,7 +404,7 @@ export function processLocalCommand(rawText, executeActions = true) {
     };
   }
 
-  if (hasAny(clean, ['назад', 'сдай назад', 'do tyłu', 'cofnij się'])) {
+  if (startsWithAny(clean, ['назад', 'сдай назад', 'do tyłu', 'cofnij się'])) {
     if (executeActions) executeRobotCommand('backward');
     return {
       handled: true,
@@ -390,7 +415,7 @@ export function processLocalCommand(rawText, executeActions = true) {
 
 
   // 4. Режим: только смотреть (поворачиваться на месте, без езды вперёд-назад)
-  if (hasAny(clean, ['только смотри', 'не езди', 'на месте', 'без езды', 'tylko patrz', 'nie jedź', 'w miejscu'])) {
+  if (startsWithAny(clean, ['только смотри', 'не езди', 'на месте', 'без езды', 'tylko patrz', 'nie jedź', 'w miejscu'])) {
     if (executeActions) executeRobotCommand('look_only');
     return {
       handled: true,
@@ -402,7 +427,7 @@ export function processLocalCommand(rawText, executeActions = true) {
 // ==================== ФАЙЛ commands.js (ЧАСТЬ 2 ИЗ 2) ====================
 
   // 5. Режим: следовать и ездить за человеком
-  if (hasAny(clean, ['следи за мной', 'езди за мной', 'иди за мной', 'следуй за мной', 'за мной', 'śledź mnie', 'jedź za mną', 'chodź za mną'])) {
+  if (startsWithAny(clean, ['следи за мной', 'езди за мной', 'иди за мной', 'следуй за мной', 'за мной', 'śledź mnie', 'jedź za mną', 'chodź za mną'])) {
     if (executeActions) executeRobotCommand('follow_move');
     return {
       handled: true,
@@ -412,7 +437,7 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
 
   // 6. Дистанция: ближе / ещё чуть ближе
-  if (hasAny(clean, ['ближе', 'поближе', 'подъедь', 'ко мне', 'сюда', 'bliżej', 'podejdź', 'chodź tu'])) {
+  if (startsWithAny(clean, ['ближе', 'поближе', 'подъедь', 'ко мне', 'сюда', 'чуть ближе', 'немного ближе', 'немножко ближе', 'bliżej', 'podejdź', 'chodź tu', 'trochę bliżej', 'lekko bliżej'])) {
     const isLittle = hasAny(clean, ['чуть', 'немного', 'немножко', 'trochę', 'lekko']);
     if (executeActions) executeRobotCommand(isLittle ? 'closer_small' : 'closer');
     return {
@@ -425,7 +450,7 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
 
   // 7. Дистанция: дальше / ещё чуть дальше
-  if (hasAny(clean, ['дальше', 'подальше', 'отойди', 'отъедь', 'dalej', 'odejdź'])) {
+  if (startsWithAny(clean, ['дальше', 'подальше', 'отойди', 'отъедь', 'чуть дальше', 'немного дальше', 'немножко дальше', 'dalej', 'odejdź', 'trochę dalej', 'lekko dalej'])) {
     const isLittle = hasAny(clean, ['чуть', 'немного', 'немножко', 'trochę', 'lekko']);
     if (executeActions) executeRobotCommand(isLittle ? 'further_small' : 'further');
     return {
@@ -438,7 +463,7 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
 
   // 8. Поиск человека (круговой обзор)
-  if (hasAny(clean, ['ищи', 'искать', 'поищи', 'найди меня', 'где я', 'szukaj', 'znajdź mnie', 'gdzie jestem'])) {
+  if (startsWithAny(clean, ['ищи', 'искать', 'поищи', 'найди меня', 'где я', 'szukaj', 'znajdź mnie', 'gdzie jestem'])) {
     if (executeActions) executeRobotCommand('search');
     return {
       handled: true,
@@ -448,7 +473,7 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
 
   // 9. Разворот / танец
-  if (hasAny(clean, ['кружись', 'покружись', 'развернись', 'повернись', 'станцуй', 'obróć', 'zawróć', 'zatańcz'])) {
+  if (startsWithAny(clean, ['кружись', 'покружись', 'развернись', 'повернись', 'станцуй', 'obróć', 'zawróć', 'zatańcz'])) {
     if (executeActions) executeRobotCommand('spin');
     return {
       handled: true,
@@ -458,7 +483,9 @@ export function processLocalCommand(rawText, executeActions = true) {
   }
 
   // 10. Быстрые локальные данные: погода, время, дата, курс валют
-  const localEnv = getLiveWeatherAndCurrency(clean, rawText);
+  const localEnv = startsWithAny(clean, LOCAL_ENVIRONMENT_PREFIXES)
+    ? getLiveWeatherAndCurrency(clean, rawText)
+    : null;
   if (localEnv) {
     return {
       handled: true,
