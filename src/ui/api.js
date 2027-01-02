@@ -50,6 +50,7 @@ export async function askGemini(userText, searchContext, apiKey, lang, useGoogle
   const systemPrompt = `Ты — дружелюбный, умный домашний робот на колёсах. ${liveContext}
 ВАЖНОЕ ПРАВИЛО ЯЗЫКА: Отвечай строго на том же языке, на котором задан последний вопрос пользователя.
 Отвечай кратко, живо и естественно (1–3 предложения без лишнего форматирования и звёздочек).
+Если пользователь ведёт опрос, интервью или просит задавать ему последовательные вопросы, проверяй историю диалога и не повторяй уже заданные вопросы. Задавай за раз один новый вопрос; повторяй вопрос только по просьбе пользователя или если необходимо уточнить непонятный ответ.
 Если пользователь просит выполнить действие с движением, добавь в самый конец ответа ровно один тег:
 [CMD:STOP] — остановиться;
 [CMD:SPIN] — покружиться;
@@ -59,20 +60,27 @@ export async function askGemini(userText, searchContext, apiKey, lang, useGoogle
 [CMD:COME] — подъехать ближе;
 [CMD:FOLLOW] — следовать за человеком.`;
 
-  const chatHistory = loadChatHistory().slice(-10);
-  const baseContents = chatHistory.map((message) => ({
+  const storedHistory = loadChatHistory();
+  const lastMessage = storedHistory[storedHistory.length - 1];
+  const currentUserAlreadyStored =
+    lastMessage && lastMessage.role === 'user' && lastMessage.text === userText;
+  const requestText = searchContext
+    ? `${userText}\n\nАктуальные данные из интернета:\n${searchContext}`
+    : userText;
+  const historyForRequest = storedHistory.slice();
+  if (currentUserAlreadyStored) {
+    historyForRequest[historyForRequest.length - 1] = {
+      ...lastMessage,
+      text: requestText
+    };
+  } else {
+    historyForRequest.push({ role: 'user', text: requestText });
+  }
+
+  const baseContents = historyForRequest.slice(-30).map((message) => ({
     role: message.role === 'user' ? 'user' : 'model',
     parts: [{ text: message.text }]
   }));
-
-  baseContents.push({
-    role: 'user',
-    parts: [{
-      text: searchContext
-        ? `${userText}\n\nАктуальные данные из интернета:\n${searchContext}`
-        : userText
-    }]
-  });
 
   let lastError = 'Ошибка сервера';
   for (let index = 0; index < models.length; index++) {
