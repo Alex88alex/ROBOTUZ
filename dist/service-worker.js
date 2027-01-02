@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'smart-robot-shell-v5';
+const CACHE_NAME = 'smart-robot-shell-v6';
 const APP_ROOT = new URL('./', self.registration.scope).href;
 const APP_SHELL = [
   '',
